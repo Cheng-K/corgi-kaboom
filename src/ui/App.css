@@ -1,0 +1,31 @@
+.shell {
+  text-align: center;
+  padding: 24px;
+}
+
+.shell img {
+  width: 128px;
+  height: 128px;
+  border-radius: 24px;
+}
+
+.shell h1 {
+  color: #e8913a;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  letter-spacing: -0.02em;
+  margin: 16px 0 8px;
+}
+
+.shell p {
+  margin: 0 0 12px;
+  color: #d9c6b2;
+}
+
+.shell .status {
+  display: inline-block;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border: 1px solid #5a3d2a;
+  border-radius: 999px;
+  color: #e8913a;
+}

@@ -7,8 +7,8 @@ A 3D table scene with crisp, readable 2.5D cards. Installable as a PWA with
 full offline play. Single player vs AI bots today; online realtime multiplayer
 is on the roadmap.
 
-**Status (2026-11-26):** plan and tech stack approved. Implementation not
-started — this README is the first artifact.
+**Status (2026-11-26):** M1 scaffold complete (Vite + React + TS, PWA,
+Vitest, folder structure). Next: M2 rules engine.
 
 ## The game
 
@@ -69,7 +69,7 @@ src/
 
 ## Roadmap
 
-- [ ] **M1 — Scaffold:** Vite + React + TS, PWA plugin, Vitest, folder structure
+- [x] **M1 — Scaffold:** Vite + React + TS, PWA plugin, Vitest, folder structure
 - [ ] **M2 — Engine + tests:** full rules, seeded RNG, bots (explosions, defuses, nope chains, attack stacking, combos)
 - [ ] **M3 — Playable loop:** DOM cards vs bots first — prove the game before 3D
 - [ ] **M4 — 3D table:** R3F scene integrated with card animations
