@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output & coverage
+dist/
+build/
+coverage/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Tooling caches
+*.tsbuildinfo
+.cache/
+.eslintcache
+
+# OS / editor cruft
+.DS_Store
+.idea/
+.vscode/
