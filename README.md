@@ -7,8 +7,8 @@ A 3D table scene with crisp, readable 2.5D cards. Installable as a PWA with
 full offline play. Single player vs AI bots today; online realtime multiplayer
 is on the roadmap.
 
-**Status (2026-11-26):** M1 scaffold and M2 rules engine complete (52 engine
-tests, TDD). Next: M3 playable game loop.
+**Status (2026-11-26):** M1 scaffold, M2 rules engine, and M3 playable DOM
+loop complete (66 tests across engine, store, and UI). Next: M4 3D table.
 
 ## The game
 
@@ -71,7 +71,7 @@ src/
 
 - [x] **M1 — Scaffold:** Vite + React + TS, PWA plugin, Vitest, folder structure
 - [x] **M2 — Engine + tests:** full rules, seeded RNG, bots (explosions, defuses, nope chains, attack stacking, combos)
-- [ ] **M3 — Playable loop:** DOM cards vs bots first — prove the game before 3D
+- [x] **M3 — Playable loop:** DOM cards vs bots, guided actions, nope/defuse/give/peek prompts
 - [ ] **M4 — 3D table:** R3F scene integrated with card animations
 - [ ] **M5 — Polish + PWA:** responsive layout, offline/install verified, clean build
 - [ ] **Later — Online multiplayer:** Node + WebSocket server reusing the engine
@@ -85,7 +85,7 @@ Commands become available after M1:
 npm install
 npm run dev      # local dev server
 npm run build    # production build (typecheck + bundle)
-npm run test     # engine tests (Vitest)
+npm run test     # engine, store, and UI tests (Vitest)
 npm run preview  # serve the production build locally
 ```
 

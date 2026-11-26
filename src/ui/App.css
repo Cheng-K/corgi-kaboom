@@ -1,3 +1,31 @@
+button {
+  font: inherit;
+  color: #f5e9dc;
+  background: #3a241a;
+  border: 1px solid #6b4a33;
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #4a2f22;
+}
+
+button:focus-visible {
+  outline: 2px solid #e8913a;
+  outline-offset: 2px;
+}
+
+button[aria-pressed='true'] {
+  border-color: #e8913a;
+  color: #e8913a;
+}
+
+button.ghost {
+  background: transparent;
+}
+
 .shell {
   text-align: center;
   padding: 24px;
@@ -21,11 +49,205 @@
   color: #d9c6b2;
 }
 
-.shell .status {
-  display: inline-block;
-  font-size: 0.85rem;
-  padding: 6px 12px;
-  border: 1px solid #5a3d2a;
-  border-radius: 999px;
+.shell .choices {
+  margin: 20px 0 16px;
+}
+
+.shell .start {
+  background: #e8913a;
+  border-color: #e8913a;
+  color: #221410;
+  font-weight: 600;
+  padding: 10px 22px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.game {
+  width: min(960px, 100%);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+}
+
+.game-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.game h1 {
+  margin: 0;
+  font-size: 1.5rem;
   color: #e8913a;
+}
+
+.game .status {
+  margin: 4px 0 0;
+  color: #d9c6b2;
+  font-size: 0.9rem;
+}
+
+.players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seat {
+  flex: 1 1 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: #2e1d15;
+  border: 1px solid #4a2f22;
+  border-radius: 12px;
+}
+
+.seat.active {
+  border-color: #e8913a;
+  box-shadow: 0 0 0 1px #e8913a inset;
+}
+
+.seat.out {
+  opacity: 0.45;
+}
+
+.seat-name {
+  font-weight: 600;
+}
+
+.seat-hand,
+.seat-note {
+  font-size: 0.8rem;
+  color: #c9b3a0;
+}
+
+.piles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.9rem;
+  color: #d9c6b2;
+}
+
+.prompt {
+  padding: 12px 16px;
+  background: #2e1d15;
+  border: 1px solid #e8913a;
+  border-radius: 12px;
+}
+
+.prompt p {
+  margin: 0 0 8px;
+}
+
+.prompt .choices {
+  justify-content: flex-start;
+  margin-bottom: 8px;
+}
+
+.you h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  color: #d9c6b2;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.hand,
+.peek {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.peek {
+  margin-bottom: 8px;
+}
+
+.card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 92px;
+  min-height: 64px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #f5e9dc;
+  color: #2a1a12;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  box-shadow: 0 2px 0 #b99a7d;
+}
+
+.card.kind-boom {
+  background: #ffb4a2;
+}
+
+.card.kind-defuse {
+  background: #c8e6c9;
+}
+
+.card.kind-nope {
+  background: #ffcdd2;
+}
+
+.card.kind-attack {
+  background: #ffcc80;
+}
+
+.card.kind-skip {
+  background: #b3e5fc;
+}
+
+.card.kind-shuffle {
+  background: #d1c4e9;
+}
+
+.card.kind-future {
+  background: #b2dfdb;
+}
+
+.card.kind-favor {
+  background: #f8bbd0;
+}
+
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #1b100c;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  color: #b9a696;
+}
+
+@media (max-width: 560px) {
+  .game {
+    padding: 12px;
+  }
+
+  .card {
+    min-width: 78px;
+  }
 }

@@ -33,7 +33,8 @@ describe('nope chains', () => {
     s = play(s, 0, [skip.id])
     const nope = inHand(s, 1, 'nope') ?? take(s, 1, 'nope')
     s = applyAction(s, { type: 'nope', player: 1, cardId: nope.id })
-    expect(s.awaiting).toEqual([0, 1])
+    // The noper has acted; only the other players may still respond.
+    expect(s.awaiting).toEqual([0])
     s = passAll(s)
     expect(s.turn).toEqual({ player: 0, left: 1 })
     expect(s.phase).toBe('play')

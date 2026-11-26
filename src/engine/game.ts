@@ -331,8 +331,12 @@ function nope(s: GameState, p: Player, cardId: number): void {
   if (i < 0) throw new Error('nope card not in hand')
   s.discard.push(p.hand.splice(i, 1)[0])
   s.pending!.nopes++
-  s.pending!.passed = []
-  s.awaiting = s.players.filter((q) => q.alive).map((q) => q.id)
+  // The noper has had their say; you cannot nope your own nope. Everyone
+  // else gets another chance to counter.
+  s.pending!.passed = [p.id]
+  s.awaiting = s.players
+    .filter((q) => q.alive && q.id !== p.id)
+    .map((q) => q.id)
 }
 
 function passNope(s: GameState, p: Player): void {
