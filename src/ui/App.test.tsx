@@ -20,61 +20,101 @@ function show(state: GameState) {
 beforeEach(() => useGameStore.getState().reset())
 afterEach(() => {
   vi.useRealTimers()
-  useGameStore.getState().reset()
 })
 
-describe('Corgi Kaboom game screen', () => {
+describe('Corgi Kaboom flat table', () => {
   it('starts a game with the chosen table size', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: '3 bots' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start game' }))
 
     expect(useGameStore.getState().state!.players).toHaveLength(4)
-    expect(screen.getByText('Your turn')).toBeTruthy()
     expect(screen.getByText('Biscuit')).toBeTruthy()
     expect(screen.getByText('Mochi')).toBeTruthy()
     expect(screen.getByText('Waffles')).toBeTruthy()
+    expect(screen.getByRole('status')).toBeTruthy()
   })
 
-  it('draws a card and passes the turn', () => {
+  it('draws by clicking the deck', () => {
     const s = setup(2, 11)
     moveTop(s, 'skip')
     show(s)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Draw a card' }))
+    fireEvent.click(screen.getByRole('button', { name: /Draw from deck/ }))
 
     expect(useGameStore.getState().state!.players[0].hand).toHaveLength(9)
-    expect(screen.getByText(/P1's turn/)).toBeTruthy()
+    expect(screen.getByText(/P1 is thinking/)).toBeTruthy()
+  })
+
+  it('plays a card by clicking it', () => {
+    const s = setup(2, 12)
+    take(s, 0, 'skip')
+    show(s)
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^Nap/ })[0])
+
+    const next = useGameStore.getState().state!
+    expect(next.phase).toBe('nope')
+    expect(next.awaiting).toEqual([1])
+  })
+
+  it('stacks repeated actions and plays one copy per click', () => {
+    const s = setup(2, 15)
+    strip(s, 0, 'skip')
+    take(s, 0, 'skip')
+    take(s, 0, 'skip')
+    show(s)
+
+    const stack = screen.getByRole('button', { name: /^Nap/ })
+    expect(stack.textContent).toContain('×2')
+
+    fireEvent.click(stack)
+
+    const remaining = screen.getByRole('button', { name: /^Nap/ })
+    expect(remaining.textContent).not.toContain('×2')
+  })
+
+  it('shows direct hints, opponent tiles, arrows and no log', () => {
+    useGameStore.getState().start(3, 8)
+    const s = useGameStore.getState().state!
+    s.turn = { player: 1, left: 1 }
+    s.awaiting = [1]
+    show(s)
+
+    expect(screen.getByText(/Biscuit is thinking/)).toBeTruthy()
+    expect(screen.getAllByTestId('turn-arrow')).toHaveLength(2)
+    expect(screen.getByTestId('burst-1')).toBeTruthy()
+    expect(screen.queryByLabelText('Game log')).toBeNull()
   })
 
   it('shows the game over screen when you explode without a Treat', () => {
-    const s = setup(2, 12)
+    const s = setup(2, 13)
     moveTop(s, 'boom')
     strip(s, 0, 'defuse')
     show(s)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Draw a card' }))
+    fireEvent.click(screen.getByRole('button', { name: /Draw from deck/ }))
 
-    expect(screen.getByText(/You drew a Boom Corgi and exploded/)).toBeTruthy()
     expect(screen.getByText(/P1 wins/)).toBeTruthy()
+    expect(screen.getByText(/Game over/)).toBeTruthy()
   })
 
-  it('asks where to hide the Boom Corgi when you have a Treat', () => {
-    const s = setup(2, 13)
+  it('hides the Boom Corgi after clicking a Treat and a deck marker', () => {
+    const s = setup(2, 14)
     moveTop(s, 'boom')
-    show(s)
+    show(applyAction(s, { type: 'draw', player: 0 }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Draw a card' }))
-    expect(screen.getByText(/Hide the Boom Corgi/)).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Treat' })[0])
+    expect(screen.getByText(/marker on the deck/i)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Top' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Boom on top' }))
 
     const next = useGameStore.getState().state!
     expect(next.deck.at(-1)!.kind).toBe('boom')
     expect(next.exploding).toBeNull()
   })
 
-  it('offers the human a Bork! when a bot plays a card', () => {
+  it('nopes a bot card by clicking the Bork! card', () => {
     const s = setup(2, 3)
     s.turn = { player: 1, left: 1 }
     s.phase = 'play'
@@ -89,61 +129,52 @@ describe('Corgi Kaboom game screen', () => {
     })
     show(noped)
 
-    fireEvent.click(screen.getByRole('button', { name: /Bork! it/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /^Bork!/ })[0])
 
-    const next = useGameStore.getState().state!
-    expect(next.pending!.nopes).toBe(1)
-    expect(screen.queryByRole('button', { name: /Bork! it/ })).toBeNull()
+    expect(useGameStore.getState().state!.pending!.nopes).toBe(1)
   })
 
-  it('asks for a counter when a bot Borks your card', () => {
-    let s = setup(2, 4)
-    take(s, 0, 'skip')
-    take(s, 1, 'nope')
-    const nap = inHand(s, 0, 'skip')
-    s = applyAction(s, { type: 'play', player: 0, cardIds: [nap.id] })
-    const nope = inHand(s, 1, 'nope')
-    s = applyAction(s, { type: 'nope', player: 1, cardId: nope.id })
-    show(s)
-
-    expect(screen.getByText(/Your Nap was Bork!ed/)).toBeTruthy()
-  })
-
-  it('guides a pair play from cards to target', () => {
+  it('builds a pair and targets an opponent tile', () => {
     const s = setup(2, 21)
     take(s, 0, 'pembroke')
     take(s, 0, 'pembroke')
     show(s)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pair of Pembroke' }))
-    fireEvent.click(screen.getByRole('button', { name: 'P1' }))
+    const pembrokes = screen.getAllByRole('button', { name: 'Pembroke' })
+    fireEvent.click(pembrokes[0])
+    fireEvent.click(pembrokes[1])
 
-    expect(useGameStore.getState().log.at(-1)).toBe('You played a pair')
+    expect(screen.getByText(/Click a corgi to target/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /^P1,/ }))
+
+    expect(useGameStore.getState().state!.pending!.action.target).toBe(1)
   })
 
-  it('lets you give a card when a bot plays Puppy Eyes', () => {
+  it('gives a card by clicking it when a favor is pending', () => {
     const s = setup(2, 31)
     s.phase = 'give'
     s.giveTo = 1
     s.awaiting = [0]
     s.turn = { player: 1, left: 1 }
+    take(s, 0, 'skip')
     const before = s.players[1].hand.length
     show(s)
 
-    fireEvent.click(screen.getAllByRole('button', { name: /^Give / })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^Nap/ })[0])
 
     expect(useGameStore.getState().state!.players[1].hand).toHaveLength(
       before + 1,
     )
   })
 
-  it('shows and dismisses the Sniff peek', () => {
+  it('dismisses the Sniff peek by clicking it', () => {
     const s = setup(2, 41)
     s.peek = { player: 0, cards: s.deck.slice(-3) }
     show(s)
 
     expect(screen.getByText(/top three cards/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    fireEvent.click(screen.getByLabelText('Sniff peek'))
     expect(screen.queryByText(/top three cards/)).toBeNull()
   })
 

@@ -254,7 +254,9 @@ function resolvePending(s: GameState): void {
   throw new Error(`unsupported card ${kind}`)
 }
 
-function comboOf(cards: Card[]): 'pair' | 'triple' | 'rainbow' | null {
+export function comboOf(
+  cards: Card[],
+): 'pair' | 'triple' | 'rainbow' | null {
   if (!cards.every((c) => BREEDS.includes(c.kind))) return null
   if (cards.length === 2 && cards[0].kind === cards[1].kind) return 'pair'
   if (cards.length === 3 && cards.every((c) => c.kind === cards[0].kind)) {

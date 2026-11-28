@@ -1,39 +1,130 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { CARD_TEXT, cardName } from '../engine/cards'
-import { BREEDS } from '../engine/game'
-import type { Card, CardKind, GameState } from '../engine/types'
+import { BREEDS, comboOf } from '../engine/game'
+import type { CardKind, GameState, Player } from '../engine/types'
 import {
   BOT_DELAY_MS,
   HUMAN,
   hasBotMove,
   useGameStore,
 } from '../store/game-store'
+import { CardArt } from './CardArt'
+import { CorgiAvatar } from './CorgiAvatar'
+import { handStacks } from './hand'
+import { IDLE, click, hint, selectedIds } from './interaction'
+import type { ClickTarget, Interaction } from './interaction'
 
-const SINGLES: CardKind[] = ['attack', 'skip', 'shuffle', 'future', 'favor']
-
-type PendingPlay = {
-  kind: 'favor' | 'pair' | 'triple' | 'rainbow'
-  cardIds: number[]
-  target?: number
-  namedKind?: CardKind
+function CardFace({ kind, count }: { kind: CardKind; count?: number }) {
+  return (
+    <span className={`card-face kind-${kind}`} title={CARD_TEXT[kind]}>
+      <CardArt kind={kind} />
+      <span className="card-name">{cardName(kind)}</span>
+      {count !== undefined && count > 1 && (
+        <span className="badge">×{count}</span>
+      )}
+    </span>
+  )
 }
 
-function CardTile({ card }: { card: Card }) {
+function TurnArrow() {
   return (
-    <span className={`card kind-${card.kind}`} title={CARD_TEXT[card.kind]}>
-      {cardName(card.kind)}
-    </span>
+    <svg
+      viewBox="0 0 32 16"
+      className="turn-arrow"
+      data-testid="turn-arrow"
+      aria-hidden="true"
+    >
+      <path
+        d="M28 12C22 2 10 2 4 8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path d="m4 8 7 1-3-6Z" fill="currentColor" />
+    </svg>
+  )
+}
+
+function Starburst({ playerId }: { playerId: number }) {
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      className="burst"
+      data-testid={`burst-${playerId}`}
+      aria-hidden="true"
+    >
+      <polygon
+        points="50,2 58,30 84,12 72,40 98,50 72,60 84,88 58,70 50,98 42,70 16,88 28,60 2,50 28,40 16,12 42,30"
+        fill="#f2c14e"
+      />
+    </svg>
+  )
+}
+
+function Opponent({
+  player,
+  active,
+  targetable,
+  onClick,
+}: {
+  player: Player
+  active: boolean
+  targetable: boolean
+  onClick: () => void
+}) {
+  const label = `${player.name}, ${
+    player.alive ? `${player.hand.length} cards` : 'out'
+  }`
+  const content = (
+    <>
+      {active && <Starburst playerId={player.id} />}
+      <span className="opponent-avatar">
+        <CorgiAvatar variant={player.id} />
+      </span>
+      <span className="opponent-name">{player.name}</span>
+      <span className="opponent-count">
+        {player.alive ? (
+          <>
+            <span className="mini-card" aria-hidden="true" />
+            {player.hand.length}
+          </>
+        ) : (
+          'out'
+        )}
+      </span>
+    </>
+  )
+
+  return targetable ? (
+    <button
+      className={`opponent targetable${active ? ' active' : ''}`}
+      aria-label={label}
+      onClick={onClick}
+    >
+      {content}
+    </button>
+  ) : (
+    <div
+      className={`opponent${active ? ' active' : ''}${
+        player.alive ? '' : ' out'
+      }`}
+      aria-label={label}
+    >
+      {content}
+    </div>
   )
 }
 
 export default function GameScreen() {
   const state = useGameStore((s) => s.state)!
-  const log = useGameStore((s) => s.log)
   const act = useGameStore((s) => s.act)
   const botStep = useGameStore((s) => s.botStep)
   const reset = useGameStore((s) => s.reset)
-  const [pending, setPending] = useState<PendingPlay | null>(null)
+  const [ui, setUi] = useState<Interaction>(IDLE)
   const [seenPeek, setSeenPeek] = useState<GameState['peek']>(null)
+  const [showActions, setShowActions] = useState(false)
 
   useEffect(() => {
     if (!hasBotMove(state)) return
@@ -46,345 +137,301 @@ export default function GameScreen() {
     id === HUMAN ? 'You' : state.players.find((p) => p.id === id)!.name
   const yourTurn = state.phase === 'play' && state.turn.player === HUMAN
   const alive = state.players.filter((p) => p.alive)
+  const bots = state.players.filter((p) => p.id !== HUMAN)
   const peek = state.peek?.player === HUMAN ? state.peek : null
+  const nopeCard = you.hand.find((c) => c.kind === 'nope')
 
-  const turnLabel =
+  const selected = new Set(selectedIds(ui))
+  const selectedCards = you.hand.filter((c) => selected.has(c.id))
+  const combo = ui.mode === 'combo' ? comboOf(selectedCards) : null
+  const targetMode =
+    ui.mode === 'favor' || combo === 'pair' || combo === 'triple'
+  const pickDiscard = combo === 'rainbow'
+
+  const hintText = hint(state, ui)
+  const statusText =
     state.phase === 'over'
       ? 'Game over'
-      : state.turn.player === HUMAN
-        ? 'Your turn'
-        : `${name(state.turn.player)}'s turn`
+      : hintText ||
+        (state.turn.player === HUMAN
+          ? 'Your turn.'
+          : `${name(state.turn.player)} is thinking…`)
 
-  const play = (
-    cardIds: number[],
-    extra: {
-      target?: number
-      namedKind?: CardKind
-      discardCardId?: number
-    } = {},
-  ) => {
-    act({ type: 'play', player: HUMAN, cardIds, ...extra })
-    setPending(null)
+  const handle = (target: ClickTarget) => {
+    const result = click(state, ui, target)
+    setUi(result.ui)
+    if (result.action) act(result.action)
   }
 
-  const playSingle = (kind: CardKind) => {
-    const card = you.hand.find((c) => c.kind === kind)!
-    if (kind === 'favor') setPending({ kind: 'favor', cardIds: [card.id] })
-    else play([card.id])
+  const add = (label: string, target: ClickTarget, key = label) => (
+    <button key={key} onClick={() => handle(target)}>
+      {label}
+    </button>
+  )
+  const actions: ReactNode[] = []
+  if (state.phase === 'nope' && state.awaiting.includes(HUMAN)) {
+    if (nopeCard) {
+      actions.push(
+        add('Bork! it', { kind: 'card', cardId: nopeCard.id }),
+      )
+    }
+    actions.push(add('Pass', { kind: 'felt' }))
   }
-
-  const singles = yourTurn
-    ? SINGLES.filter((kind) => you.hand.some((c) => c.kind === kind))
-    : []
-
-  const combos: { label: string; start: () => void }[] = []
+  if (state.phase === 'defuse' && state.awaiting.includes(HUMAN)) {
+    if (ui.mode === 'defuse') {
+      actions.push(
+        add('Hide on top', {
+          kind: 'deckSlot',
+          deckIndex: state.deck.length,
+        }),
+        add('Hide in the middle', {
+          kind: 'deckSlot',
+          deckIndex: Math.floor(state.deck.length / 2),
+        }),
+        add('Hide at the bottom', { kind: 'deckSlot', deckIndex: 0 }),
+      )
+    } else {
+      const treat = you.hand.find((c) => c.kind === 'defuse')
+      if (treat) {
+        actions.push(
+          add('Play Treat', { kind: 'card', cardId: treat.id }),
+        )
+      }
+    }
+  }
   if (yourTurn) {
-    for (const breed of BREEDS) {
-      const cards = you.hand.filter((c) => c.kind === breed)
-      if (cards.length >= 2) {
-        combos.push({
-          label: `Pair of ${cardName(breed)}`,
-          start: () =>
-            setPending({
-              kind: 'pair',
-              cardIds: cards.slice(0, 2).map((c) => c.id),
-            }),
-        })
-      }
-      if (cards.length >= 3) {
-        combos.push({
-          label: `Triple of ${cardName(breed)}`,
-          start: () =>
-            setPending({
-              kind: 'triple',
-              cardIds: cards.slice(0, 3).map((c) => c.id),
-            }),
-        })
+    if (ui.mode === 'idle') {
+      actions.push(add('Draw', { kind: 'deck' }))
+    }
+    if (targetMode) {
+      for (const p of alive.filter((p) => p.id !== HUMAN)) {
+        actions.push(
+          add(
+            `Target ${p.name}`,
+            { kind: 'player', playerId: p.id },
+            `target-${p.id}`,
+          ),
+        )
       }
     }
-    const rainbow = BREEDS.map((b) => you.hand.find((c) => c.kind === b))
-    if (rainbow.every((c) => c !== undefined)) {
-      combos.push({
-        label: 'Rainbow combo',
-        start: () =>
-          setPending({
-            kind: 'rainbow',
-            cardIds: rainbow.map((c) => c!.id),
-          }),
-      })
+    if (ui.mode === 'breed') {
+      for (const breed of BREEDS) {
+        actions.push(
+          add(cardName(breed), { kind: 'breed', breed }, `breed-${breed}`),
+        )
+      }
+    }
+    if (pickDiscard) {
+      for (const card of state.discard.slice(-5)) {
+        actions.push(
+          add(
+            `Take ${cardName(card.kind)}`,
+            { kind: 'discard', cardId: card.id },
+            `take-${card.id}`,
+          ),
+        )
+      }
+    }
+    if (ui.mode !== 'idle') {
+      actions.push(add('Cancel', { kind: 'felt' }))
     }
   }
+  if (peek && seenPeek !== peek) {
+    actions.push(
+      <button key="dismiss-peek" onClick={() => setSeenPeek(peek)}>
+        Dismiss peek
+      </button>,
+    )
+  }
 
-  const nopeCard = you.hand.find((c) => c.kind === 'nope')
-  const pendingCard = state.pending
-    ? state.discard.find((c) => c.id === state.pending!.action.cardIds[0])
-    : undefined
+  const stacks = handStacks(you.hand)
 
   return (
     <main className="game">
-      <header className="game-header">
-        <div>
+      <div className="game-ui">
+        <header className="game-header">
           <h1>Corgi Kaboom!</h1>
-          <p className="status">{turnLabel}</p>
-        </div>
-        <button className="ghost" onClick={reset}>
-          New game
-        </button>
-      </header>
-
-      <div className="players">
-        {state.players
-          .filter((p) => p.id !== HUMAN)
-          .map((p) => (
-            <div
-              key={p.id}
-              className={[
-                'seat',
-                !p.alive && 'out',
-                state.turn.player === p.id && state.phase !== 'over'
-                  ? 'active'
-                  : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            >
-              <span className="seat-name">{p.name}</span>
-              <span className="seat-hand">
-                {p.alive ? `${p.hand.length} cards` : 'out'}
-              </span>
-              {state.phase === 'nope' && state.awaiting.includes(p.id) && (
-                <span className="seat-note">deciding…</span>
-              )}
-            </div>
-          ))}
-      </div>
-
-      <div className="piles">
-        <span>Deck: {state.deck.length}</span>
-        <span>
-          Discard:{' '}
-          {state.discard.at(-1)
-            ? cardName(state.discard.at(-1)!.kind)
-            : 'empty'}
-        </span>
-      </div>
-
-      {pending && (
-        <section className="prompt">
-          {pending.kind === 'rainbow' ? (
-            <>
-              <p>Rainbow combo! Take a card from the discard pile.</p>
-              <div className="choices">
-                {state.discard.map((c) => (
-                  <button
-                    key={c.id}
-                    onClick={() =>
-                      play(pending.cardIds, { discardCardId: c.id })
-                    }
-                  >
-                    {cardName(c.kind)}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : pending.kind === 'triple' && pending.target !== undefined ? (
-            <>
-              <p>Name the breed you want from {name(pending.target)}.</p>
-              <div className="choices">
-                {BREEDS.map((b) => (
-                  <button
-                    key={b}
-                    onClick={() =>
-                      play(pending.cardIds, {
-                        target: pending.target,
-                        namedKind: b,
-                      })
-                    }
-                  >
-                    {cardName(b)}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <p>Choose a target.</p>
-              <div className="choices">
-                {alive
-                  .filter((p) => p.id !== HUMAN)
-                  .map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => {
-                        if (pending.kind === 'triple') {
-                          setPending({ ...pending, target: p.id })
-                        } else {
-                          play(pending.cardIds, { target: p.id })
-                        }
-                      }}
-                    >
-                      {name(p.id)}
-                    </button>
-                  ))}
-              </div>
-            </>
-          )}
-          <button className="ghost" onClick={() => setPending(null)}>
-            Cancel
-          </button>
-        </section>
-      )}
-
-      {state.phase === 'nope' && state.awaiting.includes(HUMAN) && (
-        <section className="prompt">
-          <p>
-            {state.pending!.action.player === HUMAN
-              ? `Your ${pendingCard ? cardName(pendingCard.kind) : 'card'} was Bork!ed. Counter?`
-              : `${name(state.pending!.action.player)} played ${
-                  pendingCard ? cardName(pendingCard.kind) : 'a card'
-                }. Bork! it?`}
-          </p>
-          <div className="choices">
-            {nopeCard && (
-              <button
-                onClick={() =>
-                  act({ type: 'nope', player: HUMAN, cardId: nopeCard.id })
-                }
-              >
-                Bork! it
-              </button>
-            )}
+          <div className="header-actions">
             <button
-              onClick={() => act({ type: 'passNope', player: HUMAN })}
+              className="ghost"
+              aria-expanded={showActions}
+              onClick={() => setShowActions((open) => !open)}
             >
-              Let it happen
+              Actions
+            </button>
+            <button className="ghost" onClick={reset}>
+              New game
             </button>
           </div>
-        </section>
-      )}
+        </header>
 
-      {state.phase === 'defuse' && state.awaiting.includes(HUMAN) && (
-        <section className="prompt">
-          <p>You drew the Boom Corgi!</p>
-          <p>Play a Treat. Hide the Boom Corgi where?</p>
-          {/* shortcut: three coarse positions; add an exact index picker if players ask */}
-          <div className="choices">
-            <button
-              onClick={() =>
-                act({
-                  type: 'defuse',
-                  player: HUMAN,
-                  cardId: you.hand.find((c) => c.kind === 'defuse')!.id,
-                  deckIndex: state.deck.length,
-                })
-              }
-            >
-              Top
-            </button>
-            <button
-              onClick={() =>
-                act({
-                  type: 'defuse',
-                  player: HUMAN,
-                  cardId: you.hand.find((c) => c.kind === 'defuse')!.id,
-                  deckIndex: Math.floor(state.deck.length / 2),
-                })
-              }
-            >
-              Middle
-            </button>
-            <button
-              onClick={() =>
-                act({
-                  type: 'defuse',
-                  player: HUMAN,
-                  cardId: you.hand.find((c) => c.kind === 'defuse')!.id,
-                  deckIndex: 0,
-                })
-              }
-            >
-              Bottom
-            </button>
-          </div>
-        </section>
-      )}
-
-      {state.phase === 'give' && state.awaiting.includes(HUMAN) && (
-        <section className="prompt">
-          <p>{name(state.giveTo!)} wants a card. Choose one to give.</p>
-          <div className="choices">
-            {you.hand.map((c) => (
-              <button
-                key={c.id}
-                onClick={() =>
-                  act({ type: 'give', player: HUMAN, cardId: c.id })
-                }
-              >
-                Give {cardName(c.kind)}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {peek && seenPeek !== peek && (
-        <section className="prompt">
-          <p>Sniff — the top three cards:</p>
-          <div className="peek">
-            {peek.cards.map((c) => (
-              <CardTile key={c.id} card={c} />
-            ))}
-          </div>
-          <button onClick={() => setSeenPeek(peek)}>Got it</button>
-        </section>
-      )}
-
-      {state.phase === 'over' && (
-        <section className="prompt">
-          <p>
-            {state.winner === HUMAN ? 'You win! 🎉' : `${name(state.winner!)} wins.`}
-          </p>
-          <button onClick={reset}>Back to setup</button>
-        </section>
-      )}
-
-      {!you.alive && state.phase !== 'over' && (
-        <section className="prompt">
-          <p>You're out — watching the corgis finish.</p>
-        </section>
-      )}
-
-      <section className="you">
-        <h2>Your hand ({you.hand.length})</h2>
-        {yourTurn && (
-          <div className="actions">
-            <button onClick={() => act({ type: 'draw', player: HUMAN })}>
-              Draw a card
-            </button>
-            {singles.map((kind) => (
-              <button key={kind} onClick={() => playSingle(kind)}>
-                Play {cardName(kind)}
-              </button>
-            ))}
-            {combos.map((combo) => (
-              <button key={combo.label} onClick={combo.start}>
-                {combo.label}
-              </button>
-            ))}
+        {showActions && (
+          <div
+            className="a11y-actions"
+            role="group"
+            aria-label="Accessible actions"
+          >
+            {actions.length > 0 ? actions : <p>No actions right now.</p>}
           </div>
         )}
-        <div className="hand">
-          {you.hand.map((c) => (
-            <CardTile key={c.id} card={c} />
+
+        <div className="opponents">
+          {bots.map((player, i) => (
+            <Fragment key={player.id}>
+              {i > 0 && <TurnArrow />}
+              <Opponent
+                player={player}
+                active={
+                  state.phase !== 'over' &&
+                  state.turn.player === player.id
+                }
+                targetable={targetMode && player.alive}
+                onClick={() =>
+                  handle({ kind: 'player', playerId: player.id })
+                }
+              />
+            </Fragment>
           ))}
         </div>
-      </section>
 
-      <ol className="log" aria-label="Game log">
-        {log.map((line, i) => (
-          <li key={i}>{line}</li>
-        ))}
-      </ol>
+        <div className="board">
+          <div className="zone">
+            <button
+              className="deck"
+              aria-label={`Draw from deck (${state.deck.length} cards)`}
+              onClick={() => handle({ kind: 'deck' })}
+            >
+              <span className="deck-back">
+                <CardArt kind="boom" />
+              </span>
+              <span className="deck-count">×{state.deck.length}</span>
+            </button>
+            <span className="zone-label">Draw</span>
+            {ui.mode === 'defuse' && (
+              <div className="deck-slots">
+                <button
+                  aria-label="Hide Boom on top"
+                  onClick={() =>
+                    handle({
+                      kind: 'deckSlot',
+                      deckIndex: state.deck.length,
+                    })
+                  }
+                >
+                  Top
+                </button>
+                <button
+                  aria-label="Hide Boom in the middle"
+                  onClick={() =>
+                    handle({
+                      kind: 'deckSlot',
+                      deckIndex: Math.floor(state.deck.length / 2),
+                    })
+                  }
+                >
+                  Middle
+                </button>
+                <button
+                  aria-label="Hide Boom at the bottom"
+                  onClick={() =>
+                    handle({ kind: 'deckSlot', deckIndex: 0 })
+                  }
+                >
+                  Bottom
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="zone">
+            {pickDiscard ? (
+              <div className="discard-fan">
+                {state.discard.slice(-5).map((card) => (
+                  <button
+                    key={card.id}
+                    aria-label={`Take ${cardName(card.kind)}`}
+                    onClick={() =>
+                      handle({ kind: 'discard', cardId: card.id })
+                    }
+                  >
+                    <CardFace kind={card.kind} />
+                  </button>
+                ))}
+              </div>
+            ) : state.discard.at(-1) ? (
+              <div className="discard-top">
+                <CardFace kind={state.discard.at(-1)!.kind} />
+              </div>
+            ) : (
+              <div className="discard-empty" aria-hidden="true" />
+            )}
+            <span className="zone-label">Discard</span>
+          </div>
+        </div>
+
+        <p className="status-pill" role="status">
+          {statusText}
+        </p>
+
+        {peek && seenPeek !== peek && (
+          <section
+            className="peek-overlay"
+            aria-label="Sniff peek"
+            onClick={() => setSeenPeek(peek)}
+          >
+            <p>Sniff — the top three cards. Click to dismiss.</p>
+            <div className="peek">
+              {peek.cards.map((c) => (
+                <CardFace key={c.id} kind={c.kind} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {state.phase === 'over' && (
+          <section className="prompt overlay">
+            <p>
+              {state.winner === HUMAN
+                ? 'You win! 🎉'
+                : `${name(state.winner!)} wins.`}
+            </p>
+            <button onClick={reset}>Back to setup</button>
+          </section>
+        )}
+
+        <section className="you" aria-label="Your hand">
+          <div className="hand-fan">
+            {stacks.map((stack, i) => {
+              const offset = i - (stacks.length - 1) / 2
+              const isSelected = stack.cardIds.some((id) => selected.has(id))
+              return (
+                <button
+                  key={`${stack.kind}-${stack.cardIds[0]}`}
+                  className={`card kind-${stack.kind} deal${
+                    isSelected ? ' selected' : ''
+                  }`}
+                  style={
+                    {
+                      '--shift': offset,
+                      '--dip': Math.abs(offset),
+                      animationDelay: `${i * 40}ms`,
+                    } as CSSProperties
+                  }
+                  onClick={() =>
+                    handle({ kind: 'card', cardId: stack.cardIds[0] })
+                  }
+                  aria-pressed={isSelected}
+                >
+                  <CardFace
+                    kind={stack.kind}
+                    count={stack.cardIds.length}
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      </div>
     </main>
   )
 }
