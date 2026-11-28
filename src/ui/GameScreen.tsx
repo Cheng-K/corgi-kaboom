@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { CARD_TEXT, cardName } from '../engine/cards'
+import { cardName } from '../engine/cards'
 import { BREEDS, comboOf } from '../engine/game'
 import type { CardKind, GameState, Player } from '../engine/types'
 import {
@@ -10,6 +10,7 @@ import {
   useGameStore,
 } from '../store/game-store'
 import { CardArt } from './CardArt'
+import { CardTooltip } from './CardTooltip'
 import { CorgiAvatar } from './CorgiAvatar'
 import { handStacks } from './hand'
 import { IDLE, click, hint, selectedIds } from './interaction'
@@ -17,7 +18,7 @@ import type { ClickTarget, Interaction } from './interaction'
 
 function CardFace({ kind, count }: { kind: CardKind; count?: number }) {
   return (
-    <span className={`card-face kind-${kind}`} title={CARD_TEXT[kind]}>
+    <span className={`card-face kind-${kind}`}>
       <CardArt kind={kind} />
       <span className="card-name">{cardName(kind)}</span>
       {count !== undefined && count > 1 && (
@@ -25,6 +26,13 @@ function CardFace({ kind, count }: { kind: CardKind; count?: number }) {
       )}
     </span>
   )
+}
+
+interface Tip {
+  kind: CardKind
+  cardId: number
+  rect: DOMRect
+  touch: boolean
 }
 
 function TurnArrow() {
@@ -125,12 +133,29 @@ export default function GameScreen() {
   const [ui, setUi] = useState<Interaction>(IDLE)
   const [seenPeek, setSeenPeek] = useState<GameState['peek']>(null)
   const [showActions, setShowActions] = useState(false)
+  const [tip, setTip] = useState<Tip | null>(null)
+  const pointerType = useRef('')
 
   useEffect(() => {
     if (!hasBotMove(state)) return
     const timer = setTimeout(botStep, BOT_DELAY_MS)
     return () => clearTimeout(timer)
   }, [state, botStep])
+
+  useEffect(() => {
+    if (!tip?.touch) return
+    const timer = setTimeout(() => setTip(null), 4000)
+    return () => clearTimeout(timer)
+  }, [tip])
+
+  useEffect(() => {
+    if (!tip) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTip(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tip])
 
   const you = state.players.find((p) => p.id === HUMAN)!
   const name = (id: number) =>
@@ -158,9 +183,25 @@ export default function GameScreen() {
           : `${name(state.turn.player)} is thinking…`)
 
   const handle = (target: ClickTarget) => {
+    setTip(null)
     const result = click(state, ui, target)
     setUi(result.ui)
     if (result.action) act(result.action)
+  }
+
+  const showTip = (
+    kind: CardKind,
+    cardId: number,
+    el: HTMLElement,
+    touch = false,
+  ) => {
+    setTip({ kind, cardId, rect: el.getBoundingClientRect(), touch })
+  }
+
+  const hideTip = (cardId: number) => {
+    setTip((current) =>
+      current?.cardId === cardId && !current.touch ? null : current,
+    )
   }
 
   const add = (label: string, target: ClickTarget, key = label) => (
@@ -403,6 +444,7 @@ export default function GameScreen() {
           <div className="hand-fan">
             {stacks.map((stack, i) => {
               const offset = i - (stacks.length - 1) / 2
+              const cardId = stack.cardIds[0]
               const isSelected = stack.cardIds.some((id) => selected.has(id))
               return (
                 <button
@@ -417,10 +459,39 @@ export default function GameScreen() {
                       animationDelay: `${i * 40}ms`,
                     } as CSSProperties
                   }
-                  onClick={() =>
-                    handle({ kind: 'card', cardId: stack.cardIds[0] })
+                  onMouseEnter={(event) =>
+                    showTip(stack.kind, cardId, event.currentTarget)
                   }
+                  onMouseLeave={() => hideTip(cardId)}
+                  onFocus={(event) => {
+                    if (pointerType.current !== 'touch') {
+                      showTip(stack.kind, cardId, event.currentTarget)
+                    }
+                  }}
+                  onBlur={() => hideTip(cardId)}
+                  onPointerDown={(event) => {
+                    pointerType.current = event.pointerType
+                  }}
+                  onClick={(event) => {
+                    if (
+                      event.detail > 0 &&
+                      pointerType.current === 'touch' &&
+                      tip?.cardId !== cardId
+                    ) {
+                      showTip(
+                        stack.kind,
+                        cardId,
+                        event.currentTarget,
+                        true,
+                      )
+                      return
+                    }
+                    handle({ kind: 'card', cardId })
+                  }}
                   aria-pressed={isSelected}
+                  aria-describedby={
+                    tip?.cardId === cardId ? 'card-tooltip' : undefined
+                  }
                 >
                   <CardFace
                     kind={stack.kind}
@@ -431,6 +502,8 @@ export default function GameScreen() {
             })}
           </div>
         </section>
+
+        {tip && <CardTooltip kind={tip.kind} anchor={tip.rect} />}
       </div>
     </main>
   )

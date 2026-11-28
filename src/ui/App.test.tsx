@@ -168,6 +168,46 @@ describe('Corgi Kaboom flat table', () => {
     )
   })
 
+  it('shows a card guide on hover and keyboard focus', () => {
+    const s = setup(2, 16)
+    strip(s, 0, 'skip')
+    take(s, 0, 'skip')
+    show(s)
+
+    const nap = screen.getByRole('button', { name: /^Nap/ })
+    expect(nap.getAttribute('title')).toBeNull()
+
+    fireEvent.mouseEnter(nap)
+    expect(screen.getByRole('tooltip').textContent).toMatch(
+      /End your turn without drawing/,
+    )
+
+    fireEvent.mouseLeave(nap)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    fireEvent.focus(nap)
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+  })
+
+  it('lets touch users inspect a card before playing it', () => {
+    const s = setup(2, 17)
+    strip(s, 0, 'skip')
+    take(s, 0, 'skip')
+    show(s)
+
+    const nap = screen.getByRole('button', { name: /^Nap/ })
+    fireEvent.pointerDown(nap, { pointerType: 'touch' })
+    fireEvent.click(nap, { detail: 1 })
+
+    expect(useGameStore.getState().state!.phase).toBe('play')
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+
+    fireEvent.pointerDown(nap, { pointerType: 'touch' })
+    fireEvent.click(nap, { detail: 1 })
+
+    expect(useGameStore.getState().state!.phase).toBe('nope')
+  })
+
   it('dismisses the Sniff peek by clicking it', () => {
     const s = setup(2, 41)
     s.peek = { player: 0, cards: s.deck.slice(-3) }

@@ -405,6 +405,49 @@ button.ghost {
   background: #d7c4a3;
 }
 
+.card-tooltip {
+  position: fixed;
+  z-index: 20;
+  max-width: 240px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid #e8913a;
+  border-radius: 10px;
+  background: rgba(27, 16, 12, 0.97);
+  color: #f5e9dc;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.card-tooltip strong {
+  color: #e8913a;
+  font-size: 0.82rem;
+}
+
+.card-tooltip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+}
+
+.card-tooltip[data-placement='above']::after {
+  top: 100%;
+  border-top-color: #e8913a;
+}
+
+.card-tooltip[data-placement='below']::after {
+  bottom: 100%;
+  border-bottom-color: #e8913a;
+}
+
 .status-pill {
   align-self: center;
   max-width: min(560px, 100%);

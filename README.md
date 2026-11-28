@@ -7,7 +7,7 @@ A flat top-down table with illustrated cards and an SVG corgi cast. Installable
 as a PWA with full offline play. Single player vs AI bots today; online
 realtime multiplayer is on the roadmap.
 
-**Status (2026-11-28):** M1 through M4 complete on the flat table (93 tests
+**Status (2026-11-28):** M1 through M4 complete on the flat table (99 tests
 across engine, store, interaction, and UI). Next: M5 polish + PWA verification.
 
 ## The game
@@ -85,6 +85,8 @@ The table is the interface; there is no action bar.
 - **Play:** click a card in your hand. Breed cards are selected instead; click
   more to build a pair, triple or rainbow. Then click a corgi (or a discard
   card, for a rainbow) to finish the play.
+- **Card guide:** hover or keyboard-focus a card to read its effect. On touch,
+  tap once to inspect and tap again to play.
 - **Target:** click a corgi when the hint asks for a target. A triple then
   asks you to name a breed.
 - **Bork!:** click your Bork! card to cancel, or click the table to let it
