@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { applyAction } from '../engine/game'
-import { inHand, setup, take } from '../engine/test-helpers'
+import {
+  inHand,
+  moveTop,
+  setup,
+  strip,
+  take,
+} from '../engine/test-helpers'
 import type { GameState } from '../engine/types'
 import { HUMAN, useGameStore } from './game-store'
 
@@ -75,5 +81,100 @@ describe('game store', () => {
     const { state, log } = useGameStore.getState()
     expect(log.at(-1)).toBe('You played Nap')
     expect(state!.awaiting).toEqual([1])
+  })
+})
+
+describe('draw queue', () => {
+  it('queues your drawn card face-up', () => {
+    const s = setup(2, 5)
+    moveTop(s, 'skip')
+    const top = s.deck.at(-1)!
+    useGameStore.setState({ state: s, log: [], draws: [] })
+
+    useGameStore.getState().act({ type: 'draw', player: HUMAN })
+
+    const { draws, state } = useGameStore.getState()
+    expect(draws).toHaveLength(1)
+    expect(draws[0]).toMatchObject({
+      player: HUMAN,
+      reveal: true,
+      card: { id: top.id, kind: 'skip' },
+    })
+    expect(state!.players[0].hand.some((c) => c.id === top.id)).toBe(true)
+    expect(draws[0].before?.players[0].hand.some((c) => c.id === top.id))
+      .toBe(false)
+    expect(draws[0].before?.deck.at(-1)?.id).toBe(top.id)
+  })
+
+  it('keeps a non-Boom bot draw hidden', () => {
+    const s = setup(2, 6)
+    s.turn = { player: 1, left: 1 }
+    s.phase = 'play'
+    s.awaiting = [1]
+    for (const breed of [
+      'pembroke',
+      'cardigan',
+      'fluffy',
+      'sable',
+      'tricolor',
+    ] as const) {
+      strip(s, 1, breed)
+    }
+    moveTop(s, 'skip')
+    const top = s.deck.at(-1)!
+    useGameStore.setState({ state: s, log: [], draws: [] })
+
+    useGameStore.getState().botStep()
+
+    const { draws, state } = useGameStore.getState()
+    expect(draws).toHaveLength(1)
+    expect(draws[0]).toMatchObject({
+      player: 1,
+      reveal: false,
+      card: { id: top.id, kind: 'skip' },
+    })
+    expect(state!.awaiting).toEqual([HUMAN])
+  })
+
+  it('reveals a Boom Corgi drawn by a bot', () => {
+    const s = setup(2, 7)
+    s.turn = { player: 1, left: 1 }
+    s.phase = 'play'
+    s.awaiting = [1]
+    for (const breed of [
+      'pembroke',
+      'cardigan',
+      'fluffy',
+      'sable',
+      'tricolor',
+    ] as const) {
+      strip(s, 1, breed)
+    }
+    moveTop(s, 'boom')
+    useGameStore.setState({ state: s, log: [], draws: [] })
+
+    useGameStore.getState().botStep()
+
+    const { draws, state } = useGameStore.getState()
+    expect(draws[0]).toMatchObject({ player: 1, reveal: true })
+    expect(draws[0].card.kind).toBe('boom')
+    expect(state!.phase).toBe('defuse')
+  })
+
+  it('blocks actions until the draw is dismissed', () => {
+    const s = setup(2, 8)
+    moveTop(s, 'skip')
+    useGameStore.setState({ state: s, log: [], draws: [] })
+    useGameStore.getState().act({ type: 'draw', player: HUMAN })
+    const drawn = useGameStore.getState().state
+
+    useGameStore.getState().act({ type: 'draw', player: HUMAN })
+    useGameStore.getState().botStep()
+
+    expect(useGameStore.getState().state).toBe(drawn)
+    expect(useGameStore.getState().draws).toHaveLength(1)
+
+    useGameStore.getState().shiftDraw()
+    expect(useGameStore.getState().draws).toEqual([])
   })
 })

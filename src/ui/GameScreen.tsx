@@ -16,24 +16,14 @@ import {
   useGameStore,
 } from '../store/game-store'
 import { CardArt } from './CardArt'
+import { CardFace } from './CardFace'
 import { CardTooltip } from './CardTooltip'
 import { CorgiAvatar } from './CorgiAvatar'
+import { DrawReveal } from './DrawReveal'
 import { handStacks } from './hand'
 import { IDLE, click, hint, selectedIds } from './interaction'
 import type { ClickTarget, Interaction } from './interaction'
 import { PROMPT_TIMEOUT_MS, promptKey, timeoutAction } from './timeout'
-
-function CardFace({ kind, count }: { kind: CardKind; count?: number }) {
-  return (
-    <span className={`card-face kind-${kind}`}>
-      <CardArt kind={kind} />
-      <span className="card-name">{cardName(kind)}</span>
-      {count !== undefined && count > 1 && (
-        <span className="badge">×{count}</span>
-      )}
-    </span>
-  )
-}
 
 interface Tip {
   kind: CardKind
@@ -169,21 +159,28 @@ function Opponent({
 }
 
 export default function GameScreen() {
-  const state = useGameStore((s) => s.state)!
+  const liveState = useGameStore((s) => s.state)!
   const act = useGameStore((s) => s.act)
   const botStep = useGameStore((s) => s.botStep)
   const reset = useGameStore((s) => s.reset)
+  const draws = useGameStore((s) => s.draws)
+  const shiftDraw = useGameStore((s) => s.shiftDraw)
   const [ui, setUi] = useState<Interaction>(IDLE)
   const [seenPeek, setSeenPeek] = useState<GameState['peek']>(null)
   const [showActions, setShowActions] = useState(false)
   const [tip, setTip] = useState<Tip | null>(null)
   const pointerType = useRef('')
 
+  const drawing = draws.length > 0
+  // Hold the table on the pre-draw snapshot so hand counts and cards cannot
+  // spoil the reveal before the flip.
+  const state = drawing ? (draws[0].before ?? liveState) : liveState
+
   useEffect(() => {
-    if (!hasBotMove(state)) return
+    if (!hasBotMove(state) || drawing) return
     const timer = setTimeout(botStep, BOT_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [state, botStep])
+  }, [state, botStep, drawing])
 
   useEffect(() => {
     if (!tip?.touch) return
@@ -226,6 +223,7 @@ export default function GameScreen() {
           : `${name(state.turn.player)} is thinking…`)
 
   const handle = (target: ClickTarget) => {
+    if (drawing) return
     setTip(null)
     const result = click(state, ui, target)
     setUi(result.ui)
@@ -343,7 +341,7 @@ export default function GameScreen() {
 
   return (
     <main className="game">
-      <div className="game-ui">
+      <div className="game-ui" inert={drawing}>
         <header className="game-header">
           <h1>Corgi Kaboom!</h1>
           <div className="header-actions">
@@ -466,7 +464,7 @@ export default function GameScreen() {
 
         <p className="status-pill" role="status">
           {statusText}
-          {timed && (
+          {timed && !drawing && (
             <PromptCountdown key={timed} onExpire={expirePrompt} />
           )}
         </p>
@@ -562,6 +560,15 @@ export default function GameScreen() {
 
         {tip && <CardTooltip kind={tip.kind} anchor={tip.rect} />}
       </div>
+
+      {drawing && (
+        <DrawReveal
+          key={draws[0].id}
+          event={draws[0]}
+          playerName={name(draws[0].player)}
+          onDone={shiftDraw}
+        />
+      )}
     </main>
   )
 }

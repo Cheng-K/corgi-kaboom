@@ -2,19 +2,46 @@ import { create } from 'zustand'
 import { chooseBotAction } from '../engine/bot'
 import { cardName } from '../engine/cards'
 import { applyAction, createGame } from '../engine/game'
-import type { Action, GameState } from '../engine/types'
+import type { Action, Card, GameState } from '../engine/types'
 
 export const HUMAN = 0
 export const BOT_DELAY_MS = 650
 const BOT_NAMES = ['Biscuit', 'Mochi', 'Waffles']
 
+export interface DrawEvent {
+  id: number
+  player: number
+  card: Card
+  /** Face-up for the human, or for everyone when a Boom Corgi is drawn. */
+  reveal: boolean
+  /** Table state before the draw, shown while the reveal plays. */
+  before?: GameState
+}
+
 interface GameStore {
   state: GameState | null
   log: string[]
+  draws: DrawEvent[]
   start: (bots: number, seed?: number) => void
   act: (action: Action) => void
   botStep: () => void
+  shiftDraw: () => void
   reset: () => void
+}
+
+let drawSeq = 0
+
+function drawEvent(s: GameState, action: Action): DrawEvent | null {
+  if (action.type !== 'draw') return null
+  const card = s.deck.at(-1)
+  if (!card) return null
+  return {
+    id: ++drawSeq,
+    player: action.player,
+    card,
+    reveal: action.player === HUMAN || card.kind === 'boom',
+    before: s,
+  }
 }
 
 /** True when every player the engine waits on is a bot. */
@@ -68,7 +95,9 @@ function describe(
 export const useGameStore = create<GameStore>()((set, get) => ({
   state: null,
   log: [],
+  draws: [],
   start: (bots, seed = Date.now()) => {
+    drawSeq = 0
     const state = createGame(
       [
         { id: HUMAN, name: 'You' },
@@ -76,29 +105,41 @@ export const useGameStore = create<GameStore>()((set, get) => ({
       ],
       seed,
     )
-    set({ state, log: [`${bots + 1} corgis at the table. Your turn.`] })
+    set({
+      state,
+      log: [`${bots + 1} corgis at the table. Your turn.`],
+      draws: [],
+    })
   },
   act: (action) => {
     const s = get().state
-    if (!s) return
+    if (!s || get().draws.length > 0) return
     const next = applyAction(s, action)
     const entry = describe(s, action, next)
+    const draw = drawEvent(s, action)
     set({
       state: next,
       log: entry ? [...get().log, entry].slice(-8) : get().log,
+      draws: draw ? [...get().draws, draw] : get().draws,
     })
   },
   botStep: () => {
     const s = get().state
-    if (!s || !hasBotMove(s)) return
+    if (!s || get().draws.length > 0 || !hasBotMove(s)) return
     const id = s.awaiting.find((p) => p !== HUMAN)!
     const action = chooseBotAction(s, id)
     const next = applyAction(s, action)
     const entry = describe(s, action, next)
+    const draw = drawEvent(s, action)
     set({
       state: next,
       log: entry ? [...get().log, entry].slice(-8) : get().log,
+      draws: draw ? [...get().draws, draw] : get().draws,
     })
   },
-  reset: () => set({ state: null, log: [] }),
+  shiftDraw: () => set({ draws: get().draws.slice(1) }),
+  reset: () => {
+    drawSeq = 0
+    set({ state: null, log: [], draws: [] })
+  },
 }))

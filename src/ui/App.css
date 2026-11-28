@@ -622,6 +622,123 @@ button.ghost {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
 }
 
+.game-ui[inert] {
+  pointer-events: none;
+}
+
+.game-ui[inert] .status-pill {
+  opacity: 0;
+}
+
+.draw-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(20, 11, 8, 0.55),
+    transparent 62%
+  );
+}
+
+.draw-label {
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid #4a2f22;
+  border-radius: 999px;
+  background: rgba(27, 16, 12, 0.92);
+  color: #e8d7c4;
+  font-size: 0.9rem;
+}
+
+.draw-stage[data-boom='true'] .draw-label {
+  color: #ffb4a2;
+  border-color: #ff8a80;
+}
+
+.draw-card {
+  position: relative;
+  width: 112px;
+  height: 152px;
+  perspective: 900px;
+  transition:
+    transform 300ms ease-in,
+    opacity 300ms ease-in;
+}
+
+.draw-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 450ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.draw-card-inner.flipped {
+  transform: rotateY(180deg);
+}
+
+.draw-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  backface-visibility: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.draw-back {
+  display: grid;
+  place-items: center;
+  border: 1px solid #e8913a;
+  background: #2a1a12;
+}
+
+.draw-back .card-art {
+  width: 64px;
+  height: 64px;
+  opacity: 0.9;
+}
+
+.draw-front {
+  transform: rotateY(180deg);
+}
+
+.draw-front .card-face {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+}
+
+.draw-stage[data-stage='back'] .draw-card {
+  animation: draw-pulse 1.1s ease-in-out infinite;
+}
+
+.draw-stage[data-boom='true'] .draw-card {
+  filter: drop-shadow(0 0 18px rgba(255, 90, 70, 0.55));
+}
+
+.draw-stage[data-stage='leaving'][data-fly='true'] .draw-card {
+  transform: translateY(30vh) scale(0.55);
+  opacity: 0;
+}
+
+.draw-stage[data-stage='leaving'][data-fly='false'] .draw-card {
+  opacity: 0;
+}
+
+@keyframes draw-pulse {
+  50% {
+    transform: scale(1.04);
+  }
+}
+
 @media (max-width: 560px) {
   .game-ui {
     padding: 10px;
@@ -691,7 +808,9 @@ button.ghost {
 @media (prefers-reduced-motion: reduce) {
   .card,
   .pulse,
-  .countdown-bar {
+  .countdown-bar,
+  .draw-card,
+  .draw-card-inner {
     animation: none;
     transition: none;
   }

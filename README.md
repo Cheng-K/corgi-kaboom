@@ -7,7 +7,7 @@ A flat top-down table with illustrated cards and an SVG corgi cast. Installable
 as a PWA with full offline play. Single player vs AI bots today; online
 realtime multiplayer is on the roadmap.
 
-**Status (2026-11-28):** M1 through M4 complete on the flat table (109 tests
+**Status (2026-11-28):** M1 through M4 complete on the flat table (121 tests
 across engine, store, interaction, and UI). Next: M5 polish + PWA verification.
 
 ## The game
@@ -98,6 +98,10 @@ The table is the interface; there is no action bar.
 - **Puppy Eyes:** if you are forced to give a card and the countdown expires,
   a random card is given automatically.
 - **Sniff:** the top three cards fan over the table; click to dismiss.
+- **Draw animation:** every draw plays at the table centre. Your card is
+  revealed to you; bot cards stay face-down unless a Boom Corgi is drawn.
+  Draws queue, and play waits until the reveal finishes. Hands and counts stay
+  frozen until the flip, so a hand filling early cannot spoil the card.
 - **Keyboard / screen reader:** the **Actions** button opens an equivalent
   button panel without putting controls in the main gameplay path.
 

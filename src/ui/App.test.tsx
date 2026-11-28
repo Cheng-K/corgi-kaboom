@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyAction } from '../engine/game'
 import {
@@ -43,7 +49,7 @@ describe('Corgi Kaboom flat table', () => {
     fireEvent.click(screen.getByRole('button', { name: /Draw from deck/ }))
 
     expect(useGameStore.getState().state!.players[0].hand).toHaveLength(9)
-    expect(screen.getByText(/P1 is thinking/)).toBeTruthy()
+    expect(useGameStore.getState().state!.turn.player).toBe(1)
   })
 
   it('plays a card by clicking it', () => {
@@ -88,12 +94,16 @@ describe('Corgi Kaboom flat table', () => {
   })
 
   it('shows the game over screen when you explode without a Treat', () => {
+    vi.useFakeTimers()
     const s = setup(2, 13)
     moveTop(s, 'boom')
     strip(s, 0, 'defuse')
     show(s)
 
     fireEvent.click(screen.getByRole('button', { name: /Draw from deck/ }))
+    expect(screen.queryByText(/P1 wins/)).toBeNull()
+
+    act(() => vi.advanceTimersByTime(2400))
 
     expect(screen.getByText(/P1 wins/)).toBeTruthy()
     expect(screen.getByText(/Game over/)).toBeTruthy()
@@ -235,6 +245,111 @@ describe('Corgi Kaboom flat table', () => {
     expect(useGameStore.getState().state!.players[1].hand).toHaveLength(
       before + 1,
     )
+  })
+
+  it('does not add the card to your hand until the reveal ends', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 75)
+    strip(s, 0, 'skip')
+    moveTop(s, 'skip')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /Draw from deck/ }))
+    expect(screen.queryByRole('button', { name: /^Nap/ })).toBeNull()
+
+    act(() => vi.advanceTimersByTime(2400))
+
+    expect(screen.getByRole('button', { name: /^Nap/ })).toBeTruthy()
+  })
+
+  it('holds opponent hand counts until the reveal ends', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 76)
+    s.turn = { player: 1, left: 1 }
+    s.phase = 'play'
+    s.awaiting = [1]
+    for (const breed of [
+      'pembroke',
+      'cardigan',
+      'fluffy',
+      'sable',
+      'tricolor',
+    ] as const) {
+      strip(s, 1, breed)
+    }
+    moveTop(s, 'skip')
+    const before = s.players[1].hand.length
+    show(s)
+
+    act(() => vi.advanceTimersByTime(700))
+    expect(
+      screen.getByLabelText(`P1, ${before} cards`),
+    ).toBeTruthy()
+
+    act(() => vi.advanceTimersByTime(1400))
+    expect(
+      screen.getByLabelText(`P1, ${before + 1} cards`),
+    ).toBeTruthy()
+  })
+
+  it('reveals your drawn card at the table before resuming', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 71)
+    moveTop(s, 'skip')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /Draw from deck/ }))
+    const stage = screen.getByTestId('draw-stage')
+    expect(within(stage).queryByText('Nap')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1100))
+    expect(within(stage).getByText('Nap')).toBeTruthy()
+
+    act(() => vi.advanceTimersByTime(1400))
+    expect(screen.queryByTestId('draw-stage')).toBeNull()
+  })
+
+  it('keeps a bot draw hidden unless it is a Boom Corgi', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 72)
+    s.turn = { player: 1, left: 1 }
+    s.phase = 'play'
+    s.awaiting = [1]
+    for (const breed of [
+      'pembroke',
+      'cardigan',
+      'fluffy',
+      'sable',
+      'tricolor',
+    ] as const) {
+      strip(s, 1, breed)
+    }
+    moveTop(s, 'skip')
+    show(s)
+
+    act(() => vi.advanceTimersByTime(700))
+    expect(screen.getByText(/P1 drew a card/)).toBeTruthy()
+    const stage = screen.getByTestId('draw-stage')
+    expect(within(stage).queryByText('Nap')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1400))
+    expect(screen.queryByTestId('draw-stage')).toBeNull()
+  })
+
+  it('waits for the Boom reveal before starting the Treat countdown', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 73)
+    moveTop(s, 'boom')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /Draw from deck/ }))
+    expect(screen.queryByTestId('countdown-seconds')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(2400))
+    expect(screen.getByTestId('countdown-seconds').textContent).toBe('10s')
+
+    act(() => vi.advanceTimersByTime(10_050))
+    expect(useGameStore.getState().state!.exploding).toBeNull()
   })
 
   it('shows a card guide on hover and keyboard focus', () => {
