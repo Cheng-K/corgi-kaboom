@@ -1,4 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { cardName } from '../engine/cards'
 import { BREEDS, comboOf } from '../engine/game'
@@ -15,6 +21,7 @@ import { CorgiAvatar } from './CorgiAvatar'
 import { handStacks } from './hand'
 import { IDLE, click, hint, selectedIds } from './interaction'
 import type { ClickTarget, Interaction } from './interaction'
+import { PROMPT_TIMEOUT_MS, promptKey, timeoutAction } from './timeout'
 
 function CardFace({ kind, count }: { kind: CardKind; count?: number }) {
   return (
@@ -33,6 +40,42 @@ interface Tip {
   cardId: number
   rect: DOMRect
   touch: boolean
+}
+
+function PromptCountdown({ onExpire }: { onExpire: () => void }) {
+  const [remaining, setRemaining] = useState(PROMPT_TIMEOUT_MS)
+
+  useEffect(() => {
+    const end = Date.now() + PROMPT_TIMEOUT_MS
+    const timer = setInterval(() => {
+      const left = Math.max(0, end - Date.now())
+      setRemaining(left)
+      if (left === 0) {
+        clearInterval(timer)
+        onExpire()
+      }
+    }, 100)
+    return () => clearInterval(timer)
+  }, [onExpire])
+
+  return (
+    <>
+      <span
+        className="countdown-seconds"
+        data-testid="countdown-seconds"
+        aria-hidden="true"
+      >
+        {Math.ceil(remaining / 1000)}s
+      </span>
+      <span className="countdown-track" aria-hidden="true">
+        <span
+          className="countdown-bar"
+          data-testid="countdown-bar"
+          style={{ width: `${(remaining / PROMPT_TIMEOUT_MS) * 100}%` }}
+        />
+      </span>
+    </>
+  )
 }
 
 function TurnArrow() {
@@ -203,6 +246,17 @@ export default function GameScreen() {
       current?.cardId === cardId && !current.touch ? null : current,
     )
   }
+
+  const timed = promptKey(state)
+  const expirePrompt = useCallback(() => {
+    setTip(null)
+    setUi(IDLE)
+    const automatic = timeoutAction(
+      useGameStore.getState().state!,
+      HUMAN,
+    )
+    if (automatic) act(automatic)
+  }, [act])
 
   const add = (label: string, target: ClickTarget, key = label) => (
     <button key={key} onClick={() => handle(target)}>
@@ -412,6 +466,9 @@ export default function GameScreen() {
 
         <p className="status-pill" role="status">
           {statusText}
+          {timed && (
+            <PromptCountdown key={timed} onExpire={expirePrompt} />
+          )}
         </p>
 
         {peek && seenPeek !== peek && (

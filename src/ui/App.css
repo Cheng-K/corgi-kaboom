@@ -449,6 +449,7 @@ button.ghost {
 }
 
 .status-pill {
+  position: relative;
   align-self: center;
   max-width: min(560px, 100%);
   margin: 0;
@@ -458,6 +459,33 @@ button.ghost {
   color: #e8d7c4;
   font-size: 0.85rem;
   text-align: center;
+}
+
+.countdown-seconds {
+  margin-left: 8px;
+  color: #f2c14e;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-track {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -9px;
+  height: 4px;
+  display: block;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #3a241a;
+}
+
+.countdown-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #e8913a, #f2c14e);
+  transition: width 120ms linear;
 }
 
 .you {
@@ -662,7 +690,8 @@ button.ghost {
 
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .pulse {
+  .pulse,
+  .countdown-bar {
     animation: none;
     transition: none;
   }

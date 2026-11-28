@@ -7,7 +7,7 @@ A flat top-down table with illustrated cards and an SVG corgi cast. Installable
 as a PWA with full offline play. Single player vs AI bots today; online
 realtime multiplayer is on the roadmap.
 
-**Status (2026-11-28):** M1 through M4 complete on the flat table (99 tests
+**Status (2026-11-28):** M1 through M4 complete on the flat table (109 tests
 across engine, store, interaction, and UI). Next: M5 polish + PWA verification.
 
 ## The game
@@ -90,9 +90,13 @@ The table is the interface; there is no action bar.
 - **Target:** click a corgi when the hint asks for a target. A triple then
   asks you to name a breed.
 - **Bork!:** click your Bork! card to cancel, or click the table to let it
-  happen.
+  happen. Both choices are limited: after 10 seconds you auto-pass.
 - **Treat:** click the Treat, then click the top, middle or bottom marker on
-  the deck to hide the Boom Corgi.
+  the deck to hide the Boom Corgi. If the 10-second countdown expires, a
+  Treat is played automatically and the Boom Corgi is hidden at a random
+  position.
+- **Puppy Eyes:** if you are forced to give a card and the countdown expires,
+  a random card is given automatically.
 - **Sniff:** the top three cards fan over the table; click to dismiss.
 - **Keyboard / screen reader:** the **Actions** button opens an equivalent
   button panel without putting controls in the main gameplay path.

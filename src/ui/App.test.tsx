@@ -134,6 +134,75 @@ describe('Corgi Kaboom flat table', () => {
     expect(useGameStore.getState().state!.pending!.nopes).toBe(1)
   })
 
+  it('counts down the Bork! window and auto-passes at zero', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 61)
+    s.turn = { player: 1, left: 1 }
+    s.phase = 'play'
+    s.awaiting = [1]
+    take(s, 1, 'skip')
+    take(s, 0, 'nope')
+    const nap = inHand(s, 1, 'skip')
+    show(applyAction(s, { type: 'play', player: 1, cardIds: [nap.id] }))
+
+    expect(screen.getByTestId('countdown-seconds').textContent).toBe('10s')
+    act(() => vi.advanceTimersByTime(1000))
+    expect(screen.getByTestId('countdown-seconds').textContent).toBe('9s')
+
+    act(() => vi.advanceTimersByTime(9100))
+
+    const next = useGameStore.getState().state!
+    expect(next.pending).toBeNull()
+    expect(next.phase).toBe('play')
+    expect(screen.queryByTestId('countdown-seconds')).toBeNull()
+  })
+
+  it('auto-defuses when the Treat prompt times out', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 62)
+    moveTop(s, 'boom')
+    show(applyAction(s, { type: 'draw', player: 0 }))
+
+    expect(screen.getByTestId('countdown-seconds')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(10_050))
+
+    const next = useGameStore.getState().state!
+    expect(next.exploding).toBeNull()
+    expect(next.deck.some((c) => c.kind === 'boom')).toBe(true)
+    expect(screen.queryByTestId('countdown-seconds')).toBeNull()
+  })
+
+  it('auto-gives when the Puppy Eyes prompt times out', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 63)
+    s.phase = 'give'
+    s.giveTo = 1
+    s.awaiting = [0]
+    s.turn = { player: 1, left: 1 }
+    const before = s.players[1].hand.length
+    show(s)
+
+    act(() => vi.advanceTimersByTime(10_050))
+
+    expect(useGameStore.getState().state!.players[1].hand).toHaveLength(
+      before + 1,
+    )
+  })
+
+  it('does not time target selection', () => {
+    const s = setup(2, 64)
+    take(s, 0, 'pembroke')
+    take(s, 0, 'pembroke')
+    show(s)
+
+    const pembrokes = screen.getAllByRole('button', { name: 'Pembroke' })
+    fireEvent.click(pembrokes[0])
+    fireEvent.click(pembrokes[1])
+
+    expect(screen.getByText(/Click a corgi to target/)).toBeTruthy()
+    expect(screen.queryByTestId('countdown-seconds')).toBeNull()
+  })
+
   it('builds a pair and targets an opponent tile', () => {
     const s = setup(2, 21)
     take(s, 0, 'pembroke')
