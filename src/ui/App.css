@@ -269,6 +269,27 @@ button.ghost {
   font-weight: 700;
 }
 
+.deck-boom {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px 2px 4px;
+  border: 1px solid #e8913a;
+  border-radius: 999px;
+  background: #3a241a;
+  color: #ffb4a2;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.deck-boom .card-art {
+  width: 14px;
+  height: 14px;
+}
+
 .deck-slots {
   position: absolute;
   top: 0;

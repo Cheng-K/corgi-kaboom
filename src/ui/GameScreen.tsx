@@ -205,6 +205,7 @@ export default function GameScreen() {
   const bots = state.players.filter((p) => p.id !== HUMAN)
   const peek = state.peek?.player === HUMAN ? state.peek : null
   const nopeCard = you.hand.find((c) => c.kind === 'nope')
+  const booms = state.deck.filter((c) => c.kind === 'boom').length
 
   const selected = new Set(selectedIds(ui))
   const selectedCards = you.hand.filter((c) => selected.has(c.id))
@@ -391,13 +392,17 @@ export default function GameScreen() {
           <div className="zone">
             <button
               className="deck"
-              aria-label={`Draw from deck (${state.deck.length} cards)`}
+              aria-label={`Draw from deck (${state.deck.length} cards, ${booms} boom corgis)`}
               onClick={() => handle({ kind: 'deck' })}
             >
               <span className="deck-back">
                 <CardArt kind="boom" />
               </span>
               <span className="deck-count">×{state.deck.length}</span>
+              <span className="deck-boom" data-testid="deck-booms">
+                <CardArt kind="boom" />
+                {booms}
+              </span>
             </button>
             <span className="zone-label">Draw</span>
             {ui.mode === 'defuse' && (

@@ -52,6 +52,20 @@ describe('Corgi Kaboom flat table', () => {
     expect(useGameStore.getState().state!.turn.player).toBe(1)
   })
 
+  it('shows how many boom corgis are left in the deck', () => {
+    const s = setup(2, 21)
+    show(s)
+
+    const booms = s.deck.filter((c) => c.kind === 'boom').length
+    expect(booms).toBeGreaterThan(0)
+    expect(screen.getByTestId('deck-booms').textContent).toBe(String(booms))
+    expect(
+      screen.getByRole('button', { name: /Draw from deck/ }).getAttribute(
+        'aria-label',
+      ),
+    ).toContain(`${booms} boom corgis`)
+  })
+
   it('plays a card by clicking it', () => {
     const s = setup(2, 12)
     take(s, 0, 'skip')
