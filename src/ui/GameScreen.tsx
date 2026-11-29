@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react'
@@ -72,22 +73,47 @@ function PromptCountdown({ onExpire }: { onExpire: () => void }) {
   )
 }
 
-function TurnArrow() {
+type ArrowEdge = 'from-you' | 'between' | 'to-you'
+
+const ARROW_PATH: Record<ArrowEdge, string> = {
+  'from-you': 'M5 15C5 6 14 2 27 4',
+  between: 'M3 9C10 4 22 4 29 9',
+  'to-you': 'M5 4C22 2 27 6 27 14',
+}
+
+function TurnArrow({ edge }: { edge: ArrowEdge }) {
+  const marker = `turn-head-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+
   return (
     <svg
       viewBox="0 0 32 16"
-      className="turn-arrow"
+      className={`turn-arrow ${edge}`}
       data-testid="turn-arrow"
+      data-edge={edge}
       aria-hidden="true"
     >
+      <defs>
+        <marker
+          id={marker}
+          viewBox="0 0 8 8"
+          refX="7"
+          refY="4"
+          markerWidth="8"
+          markerHeight="8"
+          markerUnits="userSpaceOnUse"
+          orient="auto"
+        >
+          <path d="M0 0 8 4 0 8Z" fill="currentColor" />
+        </marker>
+      </defs>
       <path
-        d="M28 12C22 2 10 2 4 8"
+        d={ARROW_PATH[edge]}
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
         strokeLinecap="round"
+        markerEnd={`url(#${marker})`}
       />
-      <path d="m4 8 7 1-3-6Z" fill="currentColor" />
     </svg>
   )
 }
@@ -370,10 +396,17 @@ export default function GameScreen() {
           </div>
         )}
 
-        <div className="opponents">
+        <div
+          className="opponents"
+          role="group"
+          aria-label={`Turn order: You, ${bots
+            .map((p) => p.name)
+            .join(', ')}, back to you`}
+        >
+          <TurnArrow edge="from-you" />
           {bots.map((player, i) => (
             <Fragment key={player.id}>
-              {i > 0 && <TurnArrow />}
+              {i > 0 && <TurnArrow edge="between" />}
               <Opponent
                 player={player}
                 active={
@@ -384,6 +417,7 @@ export default function GameScreen() {
               />
             </Fragment>
           ))}
+          <TurnArrow edge="to-you" />
         </div>
 
         <div className="board">

@@ -141,6 +141,26 @@ describe('Corgi Kaboom flat table', () => {
     expect(remaining.textContent).not.toContain('×2')
   })
 
+  it('runs the turn cycle from you through every bot and back', () => {
+    useGameStore.getState().start(4, 8)
+    show(useGameStore.getState().state!)
+
+    const edges = screen
+      .getAllByTestId('turn-arrow')
+      .map((arrow) => arrow.getAttribute('data-edge'))
+    expect(edges).toEqual([
+      'from-you',
+      'between',
+      'between',
+      'to-you',
+    ])
+    expect(
+      screen.getByRole('group', {
+        name: 'Turn order: You, Biscuit, Mochi, Waffles, back to you',
+      }),
+    ).toBeTruthy()
+  })
+
   it('shows direct hints, opponent tiles, arrows and no log', () => {
     useGameStore.getState().start(3, 8)
     const s = useGameStore.getState().state!
@@ -149,7 +169,7 @@ describe('Corgi Kaboom flat table', () => {
     show(s)
 
     expect(screen.getByText(/Biscuit is thinking/)).toBeTruthy()
-    expect(screen.getAllByTestId('turn-arrow')).toHaveLength(2)
+    expect(screen.getAllByTestId('turn-arrow')).toHaveLength(4)
     expect(screen.getByTestId('burst-1')).toBeTruthy()
     expect(screen.queryByLabelText('Game log')).toBeNull()
   })

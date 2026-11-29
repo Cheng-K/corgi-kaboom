@@ -69,15 +69,17 @@ button.ghost {
 }
 
 .game {
+  width: 100%;
   min-height: 100svh;
+  overflow-x: clip;
   background: radial-gradient(circle at 50% 0%, #24160f 0%, #140b08 65%);
 }
 
 .game-ui {
-  width: min(880px, 100%);
+  width: min(1040px, 100%);
   min-height: 100svh;
   margin: 0 auto;
-  padding: 18px 16px 22px;
+  padding: 18px 24px 24px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -114,7 +116,7 @@ button.ghost {
   height: 16px;
   margin-top: 24px;
   flex: none;
-  color: #8a6a52;
+  color: #b08a6c;
 }
 
 .opponent {
@@ -216,11 +218,11 @@ button.ghost {
 
 .board {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: flex-end;
-  gap: 20px;
-  padding: 22px 10px 4px;
-  min-height: 180px;
+  gap: clamp(56px, 16vw, 170px);
+  padding: 24px 10px 6px;
+  min-height: 190px;
 }
 
 .zone {
@@ -240,8 +242,8 @@ button.ghost {
 
 .deck {
   position: relative;
-  width: 78px;
-  height: 108px;
+  width: 92px;
+  height: 126px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -251,8 +253,8 @@ button.ghost {
 }
 
 .deck-back {
-  width: 56px;
-  height: 80px;
+  width: 66px;
+  height: 92px;
   display: grid;
   place-items: center;
   border-radius: 6px;
@@ -260,8 +262,8 @@ button.ghost {
 }
 
 .deck-back .card-art {
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   opacity: 0.9;
 }
 
@@ -313,18 +315,18 @@ button.ghost {
 }
 
 .discard-slot {
-  width: 78px;
-  height: 108px;
+  width: 92px;
+  height: 126px;
 }
 
 .discard-top .card-face {
-  width: 78px;
-  height: 108px;
+  width: 92px;
+  height: 126px;
 }
 
 .discard-empty {
-  width: 78px;
-  height: 108px;
+  width: 92px;
+  height: 126px;
   border: 2px dashed #4a2f22;
   border-radius: 10px;
 }
@@ -1106,7 +1108,18 @@ button.ghost {
 
 @media (max-width: 560px) {
   .game-ui {
-    padding: 10px;
+    padding: 10px 10px 22px;
+    gap: 10px;
+  }
+
+  .game h1 {
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+
+  .header-actions button {
+    padding: 6px 10px;
+    font-size: 0.78rem;
   }
 
   .opponents {
@@ -1114,29 +1127,36 @@ button.ghost {
   }
 
   .opponent {
-    width: 76px;
+    width: 72px;
   }
 
   .turn-arrow {
-    width: 20px;
+    width: 16px;
     margin-top: 22px;
   }
 
   .board {
-    min-height: 150px;
+    min-height: 158px;
     padding: 16px 4px 4px;
+    gap: clamp(44px, 16vw, 72px);
   }
 
   .deck,
+  .discard-slot,
   .discard-top .card-face,
   .discard-empty {
-    width: 66px;
-    height: 92px;
+    width: 72px;
+    height: 104px;
   }
 
   .deck-back {
-    width: 46px;
-    height: 66px;
+    width: 52px;
+    height: 74px;
+  }
+
+  .deck-back .card-art {
+    width: 36px;
+    height: 36px;
   }
 
   .hand-fan {
@@ -1148,20 +1168,20 @@ button.ghost {
   .hand-fan .card {
     width: 72px;
     height: 104px;
-    margin: 0 -24px;
-    transform: translateX(calc(var(--shift, 0) * 20px))
+    margin: 0 -20px;
+    transform: translateX(calc(var(--shift, 0) * 28px))
       translateY(calc(var(--dip, 0) * 3px))
       rotate(calc(var(--shift, 0) * 3deg));
   }
 
   .hand-fan .card:hover,
   .hand-fan .card:focus-visible {
-    transform: translateX(calc(var(--shift, 0) * 20px)) translateY(-20px)
+    transform: translateX(calc(var(--shift, 0) * 28px)) translateY(-20px)
       rotate(0deg);
   }
 
   .hand-fan .card.selected {
-    transform: translateX(calc(var(--shift, 0) * 20px)) translateY(-26px)
+    transform: translateX(calc(var(--shift, 0) * 28px)) translateY(-26px)
       rotate(0deg);
   }
 
