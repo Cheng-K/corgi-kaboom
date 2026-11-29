@@ -24,6 +24,7 @@ import { DrawReveal } from './DrawReveal'
 import { handStacks } from './hand'
 import { IDLE, click, hint, selectedIds } from './interaction'
 import type { ClickTarget, Interaction } from './interaction'
+import { PlayFlight } from './PlayFlight'
 import { TargetStrip } from './TargetStrip'
 import { targetingInfo } from './targeting'
 import { PROMPT_TIMEOUT_MS, promptKey, timeoutAction } from './timeout'
@@ -125,6 +126,7 @@ function Opponent({
       className={`opponent${active ? ' active' : ''}${
         player.alive ? '' : ' out'
       }${targeted ? ' targeted' : ''}`}
+      data-player-id={player.id}
       aria-label={label}
     >
       {active && <Starburst playerId={player.id} />}
@@ -153,6 +155,8 @@ export default function GameScreen() {
   const reset = useGameStore((s) => s.reset)
   const draws = useGameStore((s) => s.draws)
   const shiftDraw = useGameStore((s) => s.shiftDraw)
+  const plays = useGameStore((s) => s.plays)
+  const shiftPlay = useGameStore((s) => s.shiftPlay)
   const [ui, setUi] = useState<Interaction>(IDLE)
   const [seenPeek, setSeenPeek] = useState<GameState['peek']>(null)
   const [showActions, setShowActions] = useState(false)
@@ -161,15 +165,17 @@ export default function GameScreen() {
   const pointerType = useRef('')
 
   const drawing = draws.length > 0
-  // Hold the table on the pre-draw snapshot so hand counts and cards cannot
-  // spoil the reveal before the flip.
-  const state = drawing ? (draws[0].before ?? liveState) : liveState
+  const playing = plays.length > 0
+  const busy = drawing || playing
+  // Hold the table on the pre-event snapshot so hands and the discard pile
+  // cannot move before the card lands.
+  const state = draws[0]?.before ?? plays[0]?.before ?? liveState
 
   useEffect(() => {
-    if (!hasBotMove(state) || drawing) return
+    if (!hasBotMove(state) || busy) return
     const timer = setTimeout(botStep, BOT_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [state, botStep, drawing])
+  }, [state, botStep, busy])
 
   useEffect(() => {
     if (!tip?.touch) return
@@ -215,7 +221,7 @@ export default function GameScreen() {
           : `${name(state.turn.player)} is thinking…`)
 
   const handle = (target: ClickTarget) => {
-    if (drawing) return
+    if (busy) return
     setTip(null)
     const result = click(state, ui, target)
     setUi(result.ui)
@@ -337,7 +343,7 @@ export default function GameScreen() {
 
   return (
     <main className="game">
-      <div className="game-ui" inert={drawing}>
+      <div className={`game-ui${drawing ? ' drawing' : ''}`} inert={busy}>
         <header className="game-header">
           <h1>Corgi Kaboom!</h1>
           <div className="header-actions">
@@ -434,13 +440,19 @@ export default function GameScreen() {
           </div>
 
           <div className="zone">
-            {state.discard.at(-1) ? (
-              <div className="discard-top">
-                <CardFace kind={state.discard.at(-1)!.kind} />
-              </div>
-            ) : (
-              <div className="discard-empty" aria-hidden="true" />
-            )}
+            <div
+              className="discard-slot"
+              data-drop="discard"
+              data-testid="discard-slot"
+            >
+              {state.discard.at(-1) ? (
+                <div className="discard-top">
+                  <CardFace kind={state.discard.at(-1)!.kind} />
+                </div>
+              ) : (
+                <div className="discard-empty" aria-hidden="true" />
+              )}
+            </div>
             <span className="zone-label">Discard</span>
           </div>
         </div>
@@ -451,7 +463,7 @@ export default function GameScreen() {
 
         <p className="status-pill" role="status">
           {statusText}
-          {timed && !drawing && (
+          {timed && !busy && (
             <PromptCountdown key={timed} onExpire={expirePrompt} />
           )}
         </p>
@@ -483,7 +495,7 @@ export default function GameScreen() {
         )}
 
         <section className="you" aria-label="Your hand">
-          <div className="hand-fan">
+          <div className="hand-fan" data-hand="0">
             {stacks.map((stack, i) => {
               const offset = i - (stacks.length - 1) / 2
               const cardId = stack.cardIds[0]
@@ -494,6 +506,7 @@ export default function GameScreen() {
                   className={`card kind-${stack.kind} deal${
                     isSelected ? ' selected' : ''
                   }`}
+                  data-card-ids={stack.cardIds.join(' ')}
                   style={
                     {
                       '--shift': offset,
@@ -564,6 +577,14 @@ export default function GameScreen() {
           event={draws[0]}
           playerName={name(draws[0].player)}
           onDone={shiftDraw}
+        />
+      )}
+
+      {playing && (
+        <PlayFlight
+          key={plays[0].id}
+          event={plays[0]}
+          onDone={shiftPlay}
         />
       )}
     </main>

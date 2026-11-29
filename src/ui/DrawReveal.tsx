@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { DrawEvent } from '../store/game-store'
 import { CardArt } from './CardArt'
 import { CardFace } from './CardFace'
+import { reducedMotion } from './motion'
 
 export const SUSPENSE_MS = 1100
 export const REVEAL_MS = 1000
@@ -9,13 +10,6 @@ export const LEAVE_MS = 300
 export const REDUCED_MS = 800
 
 type Stage = 'back' | 'face' | 'leaving'
-
-function reducedMotion() {
-  return (
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ??
-    false
-  )
-}
 
 export function DrawReveal({
   event,

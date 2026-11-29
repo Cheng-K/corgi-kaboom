@@ -79,7 +79,45 @@ describe('Corgi Kaboom flat table', () => {
     expect(next.awaiting).toEqual([1])
   })
 
+  it('holds your played card until it lands', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 81)
+    strip(s, 0, 'skip')
+    take(s, 0, 'skip')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Nap/ }))
+
+    expect(screen.getByRole('button', { name: /^Nap/ })).toBeTruthy()
+    expect(screen.getByTestId('play-flight')).toBeTruthy()
+
+    act(() => vi.advanceTimersByTime(450))
+
+    expect(screen.queryByRole('button', { name: /^Nap/ })).toBeNull()
+    expect(screen.queryByTestId('play-flight')).toBeNull()
+  })
+
+  it('leaves the discard pile alone until the played card lands', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 82)
+    strip(s, 0, 'skip')
+    take(s, 0, 'skip')
+    s.discard.push({ id: 900, kind: 'defuse' })
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Nap/ }))
+
+    const pile = screen.getByTestId('discard-slot')
+    expect(within(pile).getByText('Treat')).toBeTruthy()
+    expect(within(pile).queryByText('Nap')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(450))
+
+    expect(within(pile).getByText('Nap')).toBeTruthy()
+  })
+
   it('stacks repeated actions and plays one copy per click', () => {
+    vi.useFakeTimers()
     const s = setup(2, 15)
     strip(s, 0, 'skip')
     take(s, 0, 'skip')
@@ -90,6 +128,14 @@ describe('Corgi Kaboom flat table', () => {
     expect(stack.textContent).toContain('×2')
 
     fireEvent.click(stack)
+
+    expect(
+      useGameStore
+        .getState()
+        .state!.players[0].hand.filter((c) => c.kind === 'skip'),
+    ).toHaveLength(1)
+
+    act(() => vi.advanceTimersByTime(450))
 
     const remaining = screen.getByRole('button', { name: /^Nap/ })
     expect(remaining.textContent).not.toContain('×2')
@@ -385,6 +431,7 @@ describe('Corgi Kaboom flat table', () => {
   })
 
   it('shows your own targeting in the strip', () => {
+    vi.useFakeTimers()
     const s = setup(2, 31)
     emptyHand(s, 0)
     take(s, 0, 'pembroke')
@@ -398,6 +445,7 @@ describe('Corgi Kaboom flat table', () => {
       ).getByRole('button', { name: /Target P1/ }),
     )
 
+    act(() => vi.advanceTimersByTime(450))
     expect(screen.getByLabelText('You target P1 with Pair')).toBeTruthy()
   })
 
@@ -575,6 +623,23 @@ describe('Corgi Kaboom flat table', () => {
     fireEvent.click(nap, { detail: 1 })
 
     expect(useGameStore.getState().state!.phase).toBe('nope')
+  })
+
+  it('shows the Sniff peek after one bot step', () => {
+    vi.useFakeTimers()
+    const s = setup(3, 97)
+    strip(s, 0, 'future')
+    take(s, 0, 'future')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sniff/ }))
+
+    act(() => vi.advanceTimersByTime(420))
+    act(() => vi.advanceTimersByTime(649))
+    expect(screen.queryByLabelText('Sniff peek')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.getByLabelText('Sniff peek')).toBeTruthy()
   })
 
   it('dismisses the Sniff peek by clicking it', () => {

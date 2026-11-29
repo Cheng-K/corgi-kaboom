@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { applyAction } from '../engine/game'
 import {
+  emptyHand,
   inHand,
   moveTop,
   setup,
@@ -176,5 +177,157 @@ describe('draw queue', () => {
 
     useGameStore.getState().shiftDraw()
     expect(useGameStore.getState().draws).toEqual([])
+  })
+})
+
+describe('play queue', () => {
+  it('queues your played card face-up from the state before it', () => {
+    const s = setup(2, 91)
+    strip(s, 0, 'skip')
+    const nap = take(s, 0, 'skip')
+    useGameStore.setState({ state: s, log: [], draws: [], plays: [] })
+
+    useGameStore
+      .getState()
+      .act({ type: 'play', player: HUMAN, cardIds: [nap.id] })
+
+    const { plays, state } = useGameStore.getState()
+    expect(plays).toHaveLength(1)
+    expect(plays[0]).toMatchObject({
+      player: HUMAN,
+      to: null,
+      faceDown: false,
+      cards: [{ id: nap.id, kind: 'skip' }],
+    })
+    expect(
+      plays[0].before?.players[0].hand.some((c) => c.id === nap.id),
+    ).toBe(true)
+    expect(state!.discard.some((c) => c.id === nap.id)).toBe(true)
+  })
+
+  it('queues a Bork! from whoever played it', () => {
+    const s = nopeWindowForHuman()
+    const bork = inHand(s, 0, 'nope')
+    useGameStore.setState({ state: s, log: [], draws: [], plays: [] })
+
+    useGameStore.getState().act({ type: 'nope', player: HUMAN, cardId: bork.id })
+
+    expect(useGameStore.getState().plays[0]).toMatchObject({
+      player: HUMAN,
+      to: null,
+      faceDown: false,
+      cards: [{ id: bork.id, kind: 'nope' }],
+    })
+  })
+
+  it('queues a Treat played to hide a Boom Corgi', () => {
+    const s = setup(2, 92)
+    const treat = take(s, 0, 'defuse')
+    s.phase = 'defuse'
+    s.awaiting = [HUMAN]
+    s.exploding = { id: 999, kind: 'boom' }
+    useGameStore.setState({ state: s, log: [], draws: [], plays: [] })
+
+    useGameStore.getState().act({
+      type: 'defuse',
+      player: HUMAN,
+      cardId: treat.id,
+      deckIndex: 0,
+    })
+
+    expect(useGameStore.getState().plays[0]).toMatchObject({
+      player: HUMAN,
+      to: null,
+      faceDown: false,
+      cards: [{ id: treat.id, kind: 'defuse' }],
+    })
+  })
+
+  it('queues a Give face-down for its receiver', () => {
+    const s = setup(2, 93)
+    const nap = take(s, 0, 'skip')
+    s.phase = 'give'
+    s.giveTo = 1
+    s.awaiting = [HUMAN]
+    useGameStore.setState({ state: s, log: [], draws: [], plays: [] })
+
+    useGameStore.getState().act({ type: 'give', player: HUMAN, cardId: nap.id })
+
+    expect(useGameStore.getState().plays[0]).toMatchObject({
+      player: HUMAN,
+      to: 1,
+      faceDown: true,
+      cards: [{ id: nap.id, kind: 'skip' }],
+    })
+  })
+
+  it('blocks actions and bots while a play is queued', () => {
+    const s = setup(2, 94)
+    strip(s, 0, 'skip')
+    const nap = take(s, 0, 'skip')
+    useGameStore.setState({ state: s, log: [], draws: [], plays: [] })
+
+    useGameStore
+      .getState()
+      .act({ type: 'play', player: HUMAN, cardIds: [nap.id] })
+    const played = useGameStore.getState().state
+
+    useGameStore.getState().act({ type: 'draw', player: HUMAN })
+    useGameStore.getState().botStep()
+
+    expect(useGameStore.getState().state).toBe(played)
+    expect(useGameStore.getState().plays).toHaveLength(1)
+
+    useGameStore.getState().shiftPlay()
+    expect(useGameStore.getState().plays).toEqual([])
+  })
+})
+
+describe('nope window batching', () => {
+  it('clears every bot pass in one step', () => {
+    const s = setup(3, 95)
+    strip(s, 0, 'future')
+    const future = take(s, 0, 'future')
+    const nope = applyAction(s, {
+      type: 'play',
+      player: HUMAN,
+      cardIds: [future.id],
+    })
+    useGameStore.setState({ state: nope, log: [], draws: [], plays: [] })
+
+    useGameStore.getState().botStep()
+
+    const { state } = useGameStore.getState()
+    expect(state!.phase).toBe('play')
+    expect(state!.peek?.player).toBe(HUMAN)
+    expect(state!.awaiting).toEqual([HUMAN])
+  })
+
+  it('stops batching when a bot answers with Bork!', () => {
+    const s = setup(3, 96)
+    s.turn = { player: HUMAN, left: 1 }
+    s.awaiting = [HUMAN]
+    emptyHand(s, 0)
+    const pair = [
+      take(s, 0, 'pembroke').id,
+      take(s, 0, 'pembroke').id,
+    ]
+    take(s, 2, 'nope')
+    const nope = applyAction(s, {
+      type: 'play',
+      player: HUMAN,
+      cardIds: pair,
+      target: 2,
+    })
+    useGameStore.setState({ state: nope, log: [], draws: [], plays: [] })
+
+    useGameStore.getState().botStep()
+
+    const { state, plays } = useGameStore.getState()
+    expect(state!.pending!.nopes).toBe(1)
+    expect(state!.awaiting).toEqual([0, 1])
+    expect(plays).toHaveLength(1)
+    expect(plays[0]).toMatchObject({ player: 2, faceDown: false })
+    expect(plays[0].cards[0].kind).toBe('nope')
   })
 })
