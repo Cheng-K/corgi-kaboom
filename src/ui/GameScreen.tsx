@@ -7,7 +7,7 @@ import {
 } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { cardName } from '../engine/cards'
-import { BREEDS, comboOf } from '../engine/game'
+import { BREEDS } from '../engine/game'
 import type { CardKind, GameState, Player } from '../engine/types'
 import {
   BOT_DELAY_MS,
@@ -18,11 +18,14 @@ import {
 import { CardArt } from './CardArt'
 import { CardFace } from './CardFace'
 import { CardTooltip } from './CardTooltip'
+import { ComboPopup } from './ComboPopup'
 import { CorgiAvatar } from './CorgiAvatar'
 import { DrawReveal } from './DrawReveal'
 import { handStacks } from './hand'
 import { IDLE, click, hint, selectedIds } from './interaction'
 import type { ClickTarget, Interaction } from './interaction'
+import { TargetStrip } from './TargetStrip'
+import { targetingInfo } from './targeting'
 import { PROMPT_TIMEOUT_MS, promptKey, timeoutAction } from './timeout'
 
 interface Tip {
@@ -107,19 +110,23 @@ function Starburst({ playerId }: { playerId: number }) {
 function Opponent({
   player,
   active,
-  targetable,
-  onClick,
+  targeted,
 }: {
   player: Player
   active: boolean
-  targetable: boolean
-  onClick: () => void
+  targeted: boolean
 }) {
   const label = `${player.name}, ${
     player.alive ? `${player.hand.length} cards` : 'out'
   }`
-  const content = (
-    <>
+
+  return (
+    <div
+      className={`opponent${active ? ' active' : ''}${
+        player.alive ? '' : ' out'
+      }${targeted ? ' targeted' : ''}`}
+      aria-label={label}
+    >
       {active && <Starburst playerId={player.id} />}
       <span className="opponent-avatar">
         <CorgiAvatar variant={player.id} />
@@ -135,25 +142,6 @@ function Opponent({
           'out'
         )}
       </span>
-    </>
-  )
-
-  return targetable ? (
-    <button
-      className={`opponent targetable${active ? ' active' : ''}`}
-      aria-label={label}
-      onClick={onClick}
-    >
-      {content}
-    </button>
-  ) : (
-    <div
-      className={`opponent${active ? ' active' : ''}${
-        player.alive ? '' : ' out'
-      }`}
-      aria-label={label}
-    >
-      {content}
     </div>
   )
 }
@@ -169,6 +157,7 @@ export default function GameScreen() {
   const [seenPeek, setSeenPeek] = useState<GameState['peek']>(null)
   const [showActions, setShowActions] = useState(false)
   const [tip, setTip] = useState<Tip | null>(null)
+  const [notice, setNotice] = useState('')
   const pointerType = useRef('')
 
   const drawing = draws.length > 0
@@ -206,19 +195,21 @@ export default function GameScreen() {
   const peek = state.peek?.player === HUMAN ? state.peek : null
   const nopeCard = you.hand.find((c) => c.kind === 'nope')
   const booms = state.deck.filter((c) => c.kind === 'boom').length
+  const targeting = targetingInfo(state)
 
   const selected = new Set(selectedIds(ui))
-  const selectedCards = you.hand.filter((c) => selected.has(c.id))
-  const combo = ui.mode === 'combo' ? comboOf(selectedCards) : null
-  const targetMode =
-    ui.mode === 'favor' || combo === 'pair' || combo === 'triple'
-  const pickDiscard = combo === 'rainbow'
+  const chooseTarget =
+    ui.mode === 'favor' ||
+    (ui.mode === 'combo' && ui.combo !== 'rainbow')
+  const nameBreed = ui.mode === 'name'
+  const pickDiscard = ui.mode === 'combo' && ui.combo === 'rainbow'
 
   const hintText = hint(state, ui)
   const statusText =
     state.phase === 'over'
       ? 'Game over'
-      : hintText ||
+      : notice ||
+        hintText ||
         (state.turn.player === HUMAN
           ? 'Your turn.'
           : `${name(state.turn.player)} is thinking…`)
@@ -228,6 +219,7 @@ export default function GameScreen() {
     setTip(null)
     const result = click(state, ui, target)
     setUi(result.ui)
+    setNotice(result.notice ?? '')
     if (result.action) act(result.action)
   }
 
@@ -249,6 +241,7 @@ export default function GameScreen() {
   const timed = promptKey(state)
   const expirePrompt = useCallback(() => {
     setTip(null)
+    setNotice('')
     setUi(IDLE)
     const automatic = timeoutAction(
       useGameStore.getState().state!,
@@ -297,8 +290,10 @@ export default function GameScreen() {
     if (ui.mode === 'idle') {
       actions.push(add('Draw', { kind: 'deck' }))
     }
-    if (targetMode) {
-      for (const p of alive.filter((p) => p.id !== HUMAN)) {
+    if (chooseTarget) {
+      for (const p of alive.filter(
+        (p) => p.id !== HUMAN && p.hand.length > 0,
+      )) {
         actions.push(
           add(
             `Target ${p.name}`,
@@ -308,7 +303,7 @@ export default function GameScreen() {
         )
       }
     }
-    if (ui.mode === 'breed') {
+    if (nameBreed) {
       for (const breed of BREEDS) {
         actions.push(
           add(cardName(breed), { kind: 'breed', breed }, `breed-${breed}`),
@@ -379,10 +374,7 @@ export default function GameScreen() {
                   state.phase !== 'over' &&
                   state.turn.player === player.id
                 }
-                targetable={targetMode && player.alive}
-                onClick={() =>
-                  handle({ kind: 'player', playerId: player.id })
-                }
+                targeted={targeting?.target === player.id}
               />
             </Fragment>
           ))}
@@ -442,21 +434,7 @@ export default function GameScreen() {
           </div>
 
           <div className="zone">
-            {pickDiscard ? (
-              <div className="discard-fan">
-                {state.discard.slice(-5).map((card) => (
-                  <button
-                    key={card.id}
-                    aria-label={`Take ${cardName(card.kind)}`}
-                    onClick={() =>
-                      handle({ kind: 'discard', cardId: card.id })
-                    }
-                  >
-                    <CardFace kind={card.kind} />
-                  </button>
-                ))}
-              </div>
-            ) : state.discard.at(-1) ? (
+            {state.discard.at(-1) ? (
               <div className="discard-top">
                 <CardFace kind={state.discard.at(-1)!.kind} />
               </div>
@@ -466,6 +444,10 @@ export default function GameScreen() {
             <span className="zone-label">Discard</span>
           </div>
         </div>
+
+        {targeting && (
+          <TargetStrip players={state.players} info={targeting} />
+        )}
 
         <p className="status-pill" role="status">
           {statusText}
@@ -562,6 +544,16 @@ export default function GameScreen() {
             })}
           </div>
         </section>
+
+        <ComboPopup
+          state={state}
+          ui={ui}
+          onCombo={(combo) => handle({ kind: 'combo', combo })}
+          onTarget={(playerId) => handle({ kind: 'player', playerId })}
+          onName={(breed) => handle({ kind: 'breed', breed })}
+          onDiscard={(cardId) => handle({ kind: 'discard', cardId })}
+          onCancel={() => handle({ kind: 'felt' })}
+        />
 
         {tip && <CardTooltip kind={tip.kind} anchor={tip.rect} />}
       </div>

@@ -34,15 +34,14 @@ describe('handStacks', () => {
     expect(stacks[1]).toEqual({ kind: 'nope', cardIds: [3, 4] })
   })
 
-  it('keeps every breed card separate for combos', () => {
+  it('stacks breed cards by breed for the combo popup', () => {
     const stacks = handStacks([
       card(1, 'pembroke'),
       card(2, 'pembroke'),
       card(3, 'tricolor'),
     ])
     expect(stacks).toEqual([
-      { kind: 'pembroke', cardIds: [1] },
-      { kind: 'pembroke', cardIds: [2] },
+      { kind: 'pembroke', cardIds: [1, 2] },
       { kind: 'tricolor', cardIds: [3] },
     ])
   })

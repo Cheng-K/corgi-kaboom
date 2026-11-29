@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyAction } from '../engine/game'
 import {
+  emptyHand,
   inHand,
   moveTop,
   setup,
@@ -215,33 +216,203 @@ describe('Corgi Kaboom flat table', () => {
 
   it('does not time target selection', () => {
     const s = setup(2, 64)
+    emptyHand(s, 0)
     take(s, 0, 'pembroke')
     take(s, 0, 'pembroke')
     show(s)
 
-    const pembrokes = screen.getAllByRole('button', { name: 'Pembroke' })
-    fireEvent.click(pembrokes[0])
-    fireEvent.click(pembrokes[1])
+    fireEvent.click(screen.getByRole('button', { name: /^Pembroke/ }))
 
-    expect(screen.getByText(/Click a corgi to target/)).toBeTruthy()
+    expect(
+      screen.getByRole('dialog', { name: 'Choose a target' }),
+    ).toBeTruthy()
     expect(screen.queryByTestId('countdown-seconds')).toBeNull()
   })
 
-  it('builds a pair and targets an opponent tile', () => {
+  it('stacks breed cards and targets through the popup', () => {
     const s = setup(2, 21)
+    emptyHand(s, 0)
     take(s, 0, 'pembroke')
     take(s, 0, 'pembroke')
     show(s)
 
-    const pembrokes = screen.getAllByRole('button', { name: 'Pembroke' })
-    fireEvent.click(pembrokes[0])
-    fireEvent.click(pembrokes[1])
+    const stack = screen.getByRole('button', { name: /^Pembroke/ })
+    expect(stack.textContent).toContain('×2')
 
-    expect(screen.getByText(/Click a corgi to target/)).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: /^P1,/ }))
+    fireEvent.click(stack)
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Choose a target' }),
+      ).getByRole('button', { name: /Target P1/ }),
+    )
 
     expect(useGameStore.getState().state!.pending!.action.target).toBe(1)
+  })
+
+  it('offers every legal combo in the breed popup', () => {
+    const s = setup(2, 22)
+    emptyHand(s, 0)
+    for (let i = 0; i < 3; i++) take(s, 0, 'pembroke')
+    for (const breed of [
+      'cardigan',
+      'fluffy',
+      'sable',
+      'tricolor',
+    ] as const) {
+      take(s, 0, breed)
+    }
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pembroke/ }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Breed combo' })
+    expect(
+      within(dialog).getByRole('button', { name: /^Pair/ }),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByRole('button', { name: /^Triple/ }),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByRole('button', { name: /^Rainbow/ }),
+    ).toBeTruthy()
+  })
+
+  it('names a triple breed inside the popup', () => {
+    const s = setup(2, 23)
+    emptyHand(s, 0)
+    for (let i = 0; i < 3; i++) take(s, 0, 'fluffy')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Fluffy/ }))
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Breed combo' }),
+      ).getByRole('button', { name: /^Triple/ }),
+    )
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Choose a target' }),
+      ).getByRole('button', { name: /Target P1/ }),
+    )
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Name a breed' }),
+      ).getByRole('button', { name: 'Name Fluffy' }),
+    )
+
+    expect(useGameStore.getState().state!.pending!.action).toMatchObject({
+      namedKind: 'fluffy',
+      target: 1,
+    })
+  })
+
+  it('takes a discard card from the rainbow popup', () => {
+    const s = setup(2, 24)
+    emptyHand(s, 0)
+    for (const breed of [
+      'pembroke',
+      'cardigan',
+      'fluffy',
+      'sable',
+      'tricolor',
+    ] as const) {
+      take(s, 0, breed)
+    }
+    s.discard.push({ id: 900, kind: 'defuse' })
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pembroke/ }))
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Take from the discard',
+    })
+    const treats = within(dialog).getAllByRole('button', {
+      name: 'Take Treat',
+    })
+    fireEvent.click(treats[treats.length - 1])
+
+    expect(
+      useGameStore.getState().state!.pending!.action.discardCardId,
+    ).toBe(900)
+  })
+
+  it('targets Puppy Eyes through the popup', () => {
+    const s = setup(2, 25)
+    emptyHand(s, 0)
+    take(s, 0, 'favor')
+    show(s)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^Puppy Eyes/ }),
+    )
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Choose a target' }),
+      ).getByRole('button', { name: /Target P1/ }),
+    )
+
+    expect(useGameStore.getState().state!.pending!.action).toMatchObject({
+      target: 1,
+    })
+  })
+
+  it('shows who a bot targets and rings the tile', () => {
+    const s = setup(3, 30)
+    s.turn = { player: 1, left: 1 }
+    s.phase = 'play'
+    s.awaiting = [1]
+    emptyHand(s, 1)
+    const ids = [
+      take(s, 1, 'pembroke').id,
+      take(s, 1, 'pembroke').id,
+    ]
+    show(
+      applyAction(s, {
+        type: 'play',
+        player: 1,
+        cardIds: ids,
+        target: 2,
+      }),
+    )
+
+    expect(screen.getByLabelText('P1 targets P2 with Pair')).toBeTruthy()
+    const target = useGameStore.getState().state!.players[2]
+    expect(
+      screen
+        .getByLabelText(`P2, ${target.hand.length} cards`)
+        .classList.contains('targeted'),
+    ).toBe(true)
+  })
+
+  it('shows your own targeting in the strip', () => {
+    const s = setup(2, 31)
+    emptyHand(s, 0)
+    take(s, 0, 'pembroke')
+    take(s, 0, 'pembroke')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pembroke/ }))
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Choose a target' }),
+      ).getByRole('button', { name: /Target P1/ }),
+    )
+
+    expect(screen.getByLabelText('You target P1 with Pair')).toBeTruthy()
+  })
+
+  it('explains when a breed stack cannot make a combo', () => {
+    const s = setup(2, 26)
+    emptyHand(s, 0)
+    take(s, 0, 'pembroke')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pembroke/ }))
+
+    expect(
+      screen.getByText(/Need 2 of the same breed/i),
+    ).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('gives a card by clicking it when a favor is pending', () => {

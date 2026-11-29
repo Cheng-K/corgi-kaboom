@@ -1,11 +1,14 @@
-import { BREEDS, comboOf } from '../engine/game'
+import { BREEDS } from '../engine/game'
 import type { Action, Card, CardKind, GameState } from '../engine/types'
+
+export type ComboChoice = 'pair' | 'triple' | 'rainbow'
 
 export type Interaction =
   | { mode: 'idle' }
-  | { mode: 'combo'; cardIds: number[] }
+  | { mode: 'breed'; breed: CardKind }
+  | { mode: 'combo'; combo: ComboChoice; cardIds: number[] }
+  | { mode: 'name'; cardIds: number[]; target: number }
   | { mode: 'favor'; cardId: number }
-  | { mode: 'breed'; cardIds: number[]; target: number }
   | { mode: 'defuse'; cardId: number }
 
 export type ClickTarget =
@@ -14,23 +17,28 @@ export type ClickTarget =
   | { kind: 'deck' }
   | { kind: 'deckSlot'; deckIndex: number }
   | { kind: 'discard'; cardId?: number }
+  | { kind: 'combo'; combo: ComboChoice }
   | { kind: 'breed'; breed: CardKind }
   | { kind: 'felt' }
 
 export interface ClickResult {
   ui: Interaction
   action?: Action
+  notice?: string
+}
+
+export interface ComboOption {
+  combo: ComboChoice
+  cardIds: number[]
 }
 
 export const IDLE: Interaction = { mode: 'idle' }
 
+export const NO_COMBO_NOTICE =
+  'Need 2 of the same breed, or all five for a rainbow.'
+
 const handOf = (s: GameState, humanId: number) =>
   s.players.find((p) => p.id === humanId)?.hand ?? []
-
-const cardsOf = (s: GameState, humanId: number, ids: number[]) =>
-  ids
-    .map((id) => handOf(s, humanId).find((c) => c.id === id))
-    .filter((c): c is Card => Boolean(c))
 
 const noop = (ui: Interaction): ClickResult => ({ ui })
 
@@ -39,15 +47,44 @@ const act = (action: Action): ClickResult => ({ ui: IDLE, action })
 const isTarget = (s: GameState, humanId: number, id: number) =>
   id !== humanId && s.players.some((p) => p.id === id && p.alive)
 
+/**
+ * Every combo this breed stack can build: pair and triple from its own
+ * copies, plus a rainbow when the hand holds all five breeds.
+ */
+export function comboOptions(hand: Card[], breed: CardKind): ComboOption[] {
+  const same = hand.filter((c) => c.kind === breed)
+  const options: ComboOption[] = []
+  if (same.length >= 2) {
+    options.push({
+      combo: 'pair',
+      cardIds: same.slice(0, 2).map((c) => c.id),
+    })
+  }
+  if (same.length >= 3) {
+    options.push({
+      combo: 'triple',
+      cardIds: same.slice(0, 3).map((c) => c.id),
+    })
+  }
+  if (BREEDS.every((b) => hand.some((c) => c.kind === b))) {
+    options.push({
+      combo: 'rainbow',
+      cardIds: BREEDS.map((b) => hand.find((c) => c.kind === b)!.id),
+    })
+  }
+  return options
+}
+
 export const selectedIds = (ui: Interaction): number[] => {
   switch (ui.mode) {
     case 'combo':
-    case 'breed':
+    case 'name':
       return ui.cardIds
     case 'favor':
     case 'defuse':
       return [ui.cardId]
     case 'idle':
+    case 'breed':
       return []
   }
 }
@@ -64,38 +101,20 @@ function clickCard(
   if (card.kind === 'favor') {
     return noop({ mode: 'favor', cardId: card.id })
   }
-  if (BREEDS.includes(card.kind)) return selectBreed(s, ui, card, humanId)
-  return act({ type: 'play', player: humanId, cardIds: [card.id] })
-}
-
-/**
- * A selection must be extendable into pair, triple or rainbow: either all
- * the same breed (max 3) or all different breeds (max 5).
- */
-function canSelect(cards: Card[]): boolean {
-  if (!cards.every((c) => BREEDS.includes(c.kind))) return false
-  const distinct = new Set(cards.map((c) => c.kind)).size
-  if (distinct === cards.length) return cards.length <= 5
-  const first = cards[0].kind
-  return cards.every((c) => c.kind === first) && cards.length <= 3
-}
-
-function selectBreed(
-  s: GameState,
-  ui: Interaction,
-  card: Card,
-  humanId: number,
-): ClickResult {
-  const selected = ui.mode === 'combo' ? ui.cardIds : []
-  if (selected.includes(card.id)) {
-    const rest = selected.filter((id) => id !== card.id)
-    return noop(
-      rest.length === 0 ? IDLE : { mode: 'combo', cardIds: rest },
-    )
+  if (BREEDS.includes(card.kind)) {
+    const options = comboOptions(handOf(s, humanId), card.kind)
+    if (options.length === 0) return { ui: IDLE, notice: NO_COMBO_NOTICE }
+    if (options.length === 1) {
+      const [only] = options
+      return noop({
+        mode: 'combo',
+        combo: only.combo,
+        cardIds: only.cardIds,
+      })
+    }
+    return noop({ mode: 'breed', breed: card.kind })
   }
-  const candidate = [...selected, card.id]
-  if (!canSelect(cardsOf(s, humanId, candidate))) return noop(ui)
-  return noop({ mode: 'combo', cardIds: candidate })
+  return act({ type: 'play', player: humanId, cardIds: [card.id] })
 }
 
 export function click(
@@ -149,7 +168,10 @@ export function click(
 
   if (s.phase === 'give') {
     if (!s.awaiting.includes(humanId)) return noop(ui)
-    if (target.kind === 'card' && handOf(s, humanId).some((c) => c.id === target.cardId)) {
+    if (
+      target.kind === 'card' &&
+      handOf(s, humanId).some((c) => c.id === target.cardId)
+    ) {
       return act({ type: 'give', player: humanId, cardId: target.cardId })
     }
     return noop(ui)
@@ -171,8 +193,7 @@ export function click(
         })
       }
       if (ui.mode === 'combo') {
-        const combo = comboOf(cardsOf(s, humanId, ui.cardIds))
-        if (combo === 'pair') {
+        if (ui.combo === 'pair') {
           return act({
             type: 'play',
             player: humanId,
@@ -180,9 +201,9 @@ export function click(
             target: target.playerId,
           })
         }
-        if (combo === 'triple') {
+        if (ui.combo === 'triple') {
           return noop({
-            mode: 'breed',
+            mode: 'name',
             cardIds: ui.cardIds,
             target: target.playerId,
           })
@@ -197,8 +218,8 @@ export function click(
     case 'discard': {
       if (
         ui.mode !== 'combo' ||
+        ui.combo !== 'rainbow' ||
         target.cardId === undefined ||
-        comboOf(cardsOf(s, humanId, ui.cardIds)) !== 'rainbow' ||
         !s.discard.some((c) => c.id === target.cardId)
       ) {
         return noop(ui)
@@ -210,8 +231,21 @@ export function click(
         discardCardId: target.cardId,
       })
     }
+    case 'combo': {
+      if (ui.mode !== 'breed') return noop(ui)
+      const option = comboOptions(handOf(s, humanId), ui.breed).find(
+        (o) => o.combo === target.combo,
+      )
+      return option
+        ? noop({
+            mode: 'combo',
+            combo: option.combo,
+            cardIds: option.cardIds,
+          })
+        : noop(ui)
+    }
     case 'breed':
-      return ui.mode === 'breed' && BREEDS.includes(target.breed)
+      return ui.mode === 'name' && BREEDS.includes(target.breed)
         ? act({
             type: 'play',
             player: humanId,
@@ -233,7 +267,7 @@ export function hint(s: GameState, ui: Interaction, humanId = 0): string {
   if (you && !you.alive) return 'You are out — watching the corgis finish.'
 
   if (s.phase === 'nope' && s.awaiting.includes(humanId)) {
-    return 'Click your Bork! to cancel it, or the table to let it happen.'
+    return 'Click your Bork! to cancel it.'
   }
   if (s.phase === 'defuse' && s.awaiting.includes(humanId)) {
     return ui.mode === 'defuse'
@@ -247,19 +281,15 @@ export function hint(s: GameState, ui: Interaction, humanId = 0): string {
 
   switch (ui.mode) {
     case 'favor':
-      return 'Click a corgi to target.'
+      return 'Choose a corgi to ask for a card.'
     case 'breed':
-      return 'Click a breed to name it.'
-    case 'combo': {
-      const combo = comboOf(cardsOf(s, humanId, ui.cardIds))
-      if (combo === 'pair' || combo === 'triple') {
-        return 'Click a corgi to target.'
-      }
-      if (combo === 'rainbow') {
-        return 'Click a card in the discard pile.'
-      }
-      return 'Click more breed cards to build a combo, or the table to cancel.'
-    }
+      return 'Choose a combo.'
+    case 'combo':
+      return ui.combo === 'rainbow'
+        ? 'Take a card from the discard pile.'
+        : 'Choose a corgi to steal from.'
+    case 'name':
+      return 'Name the breed to steal.'
     case 'defuse':
       return 'Click a marker on the deck to hide the Boom Corgi.'
     case 'idle':

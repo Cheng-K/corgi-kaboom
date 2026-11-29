@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { applyAction } from '../engine/game'
+import { BREEDS, applyAction } from '../engine/game'
 import {
+  emptyHand,
   inHand,
   moveTop,
   setup,
@@ -37,6 +38,20 @@ function giveTurn(): GameState {
   s.awaiting = [0]
   s.turn = { player: 1, left: 1 }
   return s
+}
+
+function twoPembrokes(): CardIds {
+  const s = playTurn()
+  emptyHand(s, 0)
+  const ids = [take(s, 0, 'pembroke'), take(s, 0, 'pembroke')].map(
+    (c) => c.id,
+  )
+  return { s, ids }
+}
+
+interface CardIds {
+  s: GameState
+  ids: number[]
 }
 
 describe('interaction reducer', () => {
@@ -100,38 +115,96 @@ describe('interaction reducer', () => {
     expect(r.ui).toEqual(IDLE)
   })
 
-  it('builds a pair from two matching breeds and targets a corgi', () => {
+  it('opens the popup when a breed stack has several combos', () => {
     const s = playTurn()
-    take(s, 0, 'pembroke')
-    take(s, 0, 'pembroke')
-    const [a, b] = s.players[0].hand.filter((c) => c.kind === 'pembroke')
+    emptyHand(s, 0)
+    const pembrokes = [
+      take(s, 0, 'pembroke'),
+      take(s, 0, 'pembroke'),
+    ].map((c) => c.id)
+    for (const breed of BREEDS.filter((b) => b !== 'pembroke')) {
+      take(s, 0, breed)
+    }
 
-    const one = click(s, IDLE, { kind: 'card', cardId: a.id })
-    expect(one.ui).toEqual({ mode: 'combo', cardIds: [a.id] })
+    const picked = click(s, IDLE, {
+      kind: 'card',
+      cardId: pembrokes[0],
+    })
+    expect(picked.ui).toEqual({ mode: 'breed', breed: 'pembroke' })
 
-    const two = click(s, one.ui, { kind: 'card', cardId: b.id })
-    expect(two.ui).toEqual({ mode: 'combo', cardIds: [a.id, b.id] })
+    const pair = click(s, picked.ui, { kind: 'combo', combo: 'pair' })
+    expect(pair.ui).toEqual({
+      mode: 'combo',
+      combo: 'pair',
+      cardIds: pembrokes,
+    })
 
-    const played = click(s, two.ui, { kind: 'player', playerId: 1 })
+    const rainbowIds = [
+      pembrokes[0],
+      ...BREEDS.filter((b) => b !== 'pembroke').map((b) =>
+        inHand(s, 0, b).id,
+      ),
+    ]
+    const rainbow = click(s, picked.ui, {
+      kind: 'combo',
+      combo: 'rainbow',
+    })
+    expect(rainbow.ui).toEqual({
+      mode: 'combo',
+      combo: 'rainbow',
+      cardIds: rainbowIds,
+    })
+
+    const triple = click(s, picked.ui, {
+      kind: 'combo',
+      combo: 'triple',
+    })
+    expect(triple.ui).toEqual(picked.ui)
+  })
+
+  it('skips the combo step when only one combo is possible', () => {
+    const { s, ids } = twoPembrokes()
+    const picked = click(s, IDLE, { kind: 'card', cardId: ids[0] })
+    expect(picked.ui).toEqual({
+      mode: 'combo',
+      combo: 'pair',
+      cardIds: ids,
+    })
+  })
+
+  it('plays a pair by targeting a corgi', () => {
+    const { s, ids } = twoPembrokes()
+    const picked = click(s, IDLE, { kind: 'card', cardId: ids[0] })
+    const played = click(s, picked.ui, { kind: 'player', playerId: 1 })
     expect(played.action).toEqual({
       type: 'play',
       player: 0,
-      cardIds: [a.id, b.id],
+      cardIds: ids,
       target: 1,
     })
+    expect(played.ui).toEqual(IDLE)
   })
 
   it('asks for a breed after targeting a triple', () => {
     const s = playTurn()
-    for (const _ of [0, 1, 2]) take(s, 0, 'fluffy')
-    const [a, b, c] = s.players[0].hand.filter((x) => x.kind === 'fluffy')
+    emptyHand(s, 0)
+    const ids = [0, 1, 2].map(() => take(s, 0, 'fluffy').id)
 
-    let ui = clickedCards(s, [a.id, b.id, c.id])
-    const targeted = click(s, ui, { kind: 'player', playerId: 1 })
+    const stack = click(s, IDLE, { kind: 'card', cardId: ids[0] })
+    expect(stack.ui).toEqual({ mode: 'breed', breed: 'fluffy' })
+
+    const picked = click(s, stack.ui, { kind: 'combo', combo: 'triple' })
+    expect(picked.ui).toEqual({
+      mode: 'combo',
+      combo: 'triple',
+      cardIds: ids,
+    })
+
+    const targeted = click(s, picked.ui, { kind: 'player', playerId: 1 })
     expect(targeted.action).toBeUndefined()
     expect(targeted.ui).toEqual({
-      mode: 'breed',
-      cardIds: [a.id, b.id, c.id],
+      mode: 'name',
+      cardIds: ids,
       target: 1,
     })
 
@@ -139,7 +212,7 @@ describe('interaction reducer', () => {
     expect(played.action).toEqual({
       type: 'play',
       player: 0,
-      cardIds: [a.id, b.id, c.id],
+      cardIds: ids,
       target: 1,
       namedKind: 'fluffy',
     })
@@ -147,26 +220,18 @@ describe('interaction reducer', () => {
 
   it('takes a chosen discard card with a rainbow', () => {
     const s = playTurn()
-    for (const breed of [
-      'pembroke',
-      'cardigan',
-      'fluffy',
-      'sable',
-      'tricolor',
-    ] as const) {
-      take(s, 0, breed)
-    }
-    const ids = [
-      inHand(s, 0, 'pembroke').id,
-      inHand(s, 0, 'cardigan').id,
-      inHand(s, 0, 'fluffy').id,
-      inHand(s, 0, 'sable').id,
-      inHand(s, 0, 'tricolor').id,
-    ]
+    emptyHand(s, 0)
+    const ids = BREEDS.map((breed) => take(s, 0, breed).id)
     s.discard.push({ id: 500, kind: 'defuse' })
 
-    const ui = clickedCards(s, ids)
-    const played = click(s, ui, { kind: 'discard', cardId: 500 })
+    const picked = click(s, IDLE, { kind: 'card', cardId: ids[0] })
+    expect(picked.ui).toEqual({
+      mode: 'combo',
+      combo: 'rainbow',
+      cardIds: ids,
+    })
+
+    const played = click(s, picked.ui, { kind: 'discard', cardId: 500 })
     expect(played.action).toEqual({
       type: 'play',
       player: 0,
@@ -175,14 +240,15 @@ describe('interaction reducer', () => {
     })
   })
 
-  it('deselects a clicked card and ignores illegal additions', () => {
+  it('explains why a lone breed card cannot be played', () => {
     const s = playTurn()
-    for (const _ of [0, 1, 2]) take(s, 0, 'fluffy')
-    const [a, b, c] = s.players[0].hand.filter((x) => x.kind === 'fluffy')
+    emptyHand(s, 0)
+    const lone = take(s, 0, 'pembroke')
 
-    const triple = clickedCards(s, [a.id, b.id, c.id])
-    const four = click(s, triple, { kind: 'card', cardId: b.id })
-    expect(four.ui).toEqual({ mode: 'combo', cardIds: [a.id, c.id] })
+    const r = click(s, IDLE, { kind: 'card', cardId: lone.id })
+    expect(r.action).toBeUndefined()
+    expect(r.ui).toEqual(IDLE)
+    expect(r.notice).toMatch(/2 of the same breed/i)
   })
 
   it('nopes a bot card when the Bork! card is clicked', () => {
@@ -246,29 +312,30 @@ describe('interaction reducer', () => {
   })
 })
 
-function clickedCards(s: GameState, ids: number[]) {
-  let ui = IDLE
-  for (const cardId of ids) {
-    ui = click(s, ui, { kind: 'card', cardId }).ui
-  }
-  return ui
-}
-
 describe('hints', () => {
   it('points at the deck on an idle turn', () => {
     expect(hint(playTurn(), IDLE)).toMatch(/deck to draw/i)
   })
 
-  it('asks for a corgi when a pair is selected', () => {
-    const s = playTurn()
-    take(s, 0, 'pembroke')
-    take(s, 0, 'pembroke')
-    const [a, b] = s.players[0].hand.filter((x) => x.kind === 'pembroke')
-    expect(hint(s, clickedCards(s, [a.id, b.id]))).toMatch(/corgi/i)
+  it('asks for a corgi once a combo is picked', () => {
+    const { s, ids } = twoPembrokes()
+    const picked = click(s, IDLE, { kind: 'card', cardId: ids[0] })
+    expect(hint(s, picked.ui)).toMatch(/corgi to steal/i)
   })
 
-  it('explains the Bork! window', () => {
-    expect(hint(nopeWindow(), IDLE)).toMatch(/Bork!/)
+  it('explains what a lone breed card needs', () => {
+    const s = playTurn()
+    emptyHand(s, 0)
+    const lone = take(s, 0, 'pembroke')
+    const r = click(s, IDLE, { kind: 'card', cardId: lone.id })
+    expect(r.notice).toMatch(/all five/i)
+  })
+
+  it('asks you to Bork! without a table hint', () => {
+    const text = hint(nopeWindow(), IDLE)
+    expect(text).toMatch(/Bork!/)
+    expect(text).toMatch(/cancel/i)
+    expect(text).not.toMatch(/table/i)
   })
 
   it('asks for a Treat while defusing', () => {
