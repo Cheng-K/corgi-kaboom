@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { chooseBotAction } from './bot'
-import { applyAction, createGame } from './game'
-import { handOf, inHand, moveTop, passAll, setup, take } from './test-helpers'
+import { BREEDS, applyAction, createGame } from './game'
+import {
+  emptyHand,
+  handOf,
+  inHand,
+  moveTop,
+  passAll,
+  setup,
+  take,
+} from './test-helpers'
 
 function runBotGame(n: number, seed: number) {
   let s = createGame(
@@ -64,6 +72,35 @@ describe('chooseBotAction', () => {
     s = applyAction(s, { type: 'play', player: 0, cardIds: [shuffle.id] })
     const a = chooseBotAction(s, 1)
     expect(a.type).toBe('passNope')
+  })
+
+  it('plays a rainbow before a triple', () => {
+    const s = setup()
+    emptyHand(s, 0)
+    for (const b of BREEDS) take(s, 0, b)
+    take(s, 0, 'pembroke')
+    take(s, 0, 'pembroke')
+    const a = chooseBotAction(s, 0)
+    expect(a.type).toBe('play')
+    if (a.type === 'play') {
+      expect(a.cardIds).toHaveLength(5)
+      expect(a.discardCardId).toBeDefined()
+    }
+  })
+
+  it('plays a triple before a pair', () => {
+    const s = setup()
+    emptyHand(s, 0)
+    for (let i = 0; i < 3; i++) take(s, 0, 'pembroke')
+    take(s, 0, 'fluffy')
+    take(s, 0, 'fluffy')
+    const a = chooseBotAction(s, 0)
+    expect(a.type).toBe('play')
+    if (a.type === 'play') {
+      expect(a.cardIds).toHaveLength(3)
+      expect(a.namedKind).toBe('pembroke')
+      expect(a.target).toBe(1)
+    }
   })
 
   it('returns a legal action in the play phase', () => {

@@ -56,14 +56,15 @@ export function chooseBotAction(s: GameState, playerId: number): Action {
       const victims = s.players.filter(
         (q) => q.alive && q.id !== playerId && q.hand.length > 0,
       )
-      for (const b of BREEDS) {
-        const cards = hand.filter((c) => c.kind === b)
-        if (cards.length >= 2 && victims.length > 0) {
+      const rainbow = BREEDS.map((b) => find(hand, b))
+      if (rainbow.every((c) => c !== undefined)) {
+        const prize = find(s.discard, 'defuse') ?? find(s.discard, 'nope')
+        if (prize) {
           return {
             type: 'play',
             player: playerId,
-            cardIds: cards.slice(0, 2).map((c) => c.id),
-            target: victims[0].id,
+            cardIds: rainbow.map((c) => c!.id),
+            discardCardId: prize.id,
           }
         }
       }
@@ -79,15 +80,14 @@ export function chooseBotAction(s: GameState, playerId: number): Action {
           }
         }
       }
-      const rainbow = BREEDS.map((b) => find(hand, b))
-      if (rainbow.every((c) => c !== undefined)) {
-        const prize = find(s.discard, 'defuse') ?? find(s.discard, 'nope')
-        if (prize) {
+      for (const b of BREEDS) {
+        const cards = hand.filter((c) => c.kind === b)
+        if (cards.length >= 2 && victims.length > 0) {
           return {
             type: 'play',
             player: playerId,
-            cardIds: rainbow.map((c) => c!.id),
-            discardCardId: prize.id,
+            cardIds: cards.slice(0, 2).map((c) => c.id),
+            target: victims[0].id,
           }
         }
       }
