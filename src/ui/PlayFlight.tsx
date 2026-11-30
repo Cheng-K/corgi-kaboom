@@ -7,6 +7,7 @@ import { reducedMotion } from './motion'
 
 export const PLAY_MS = 420
 export const REDUCED_MS = 120
+export const FLIP_MS = 140
 const SETTLE_MS = 120
 const CARD_W = 92
 const CARD_H = 126
@@ -67,6 +68,8 @@ export function PlayFlight({
   onDone: () => void
 }) {
   const reduced = reducedMotion()
+  const flip = event.flip === true
+  const total = reduced ? REDUCED_MS : PLAY_MS + (flip ? FLIP_MS : 0)
   // The table is already on screen when the packet mounts, so the anchors
   // can be measured once before the first paint.
   const [path] = useState<Path>(() => pathFor(event))
@@ -79,13 +82,13 @@ export function PlayFlight({
       const timer = setTimeout(onDone, REDUCED_MS)
       return () => clearTimeout(timer)
     }
-    const land = setTimeout(() => setStage('landed'), PLAY_MS - SETTLE_MS)
-    const done = setTimeout(onDone, PLAY_MS)
+    const land = setTimeout(() => setStage('landed'), total - SETTLE_MS)
+    const done = setTimeout(onDone, total)
     return () => {
       clearTimeout(land)
       clearTimeout(done)
     }
-  }, [reduced, onDone])
+  }, [reduced, total, onDone])
 
   const start = reduced
     ? {
@@ -103,6 +106,7 @@ export function PlayFlight({
       data-testid="play-flight"
       data-stage={stage}
       data-reduced={reduced}
+      data-flip={flip}
       aria-hidden="true"
     >
       <div
@@ -133,7 +137,16 @@ export function PlayFlight({
                 } as CSSProperties
               }
             >
-              {event.faceDown ? (
+              {flip ? (
+                <span className="flight-flip" data-testid="flight-flip">
+                  <span className="flight-back" data-testid="flight-back">
+                    <CardArt kind="boom" />
+                  </span>
+                  <span className="flight-face">
+                    <CardFace kind={card.kind} />
+                  </span>
+                </span>
+              ) : event.faceDown ? (
                 <span className="flight-back" data-testid="flight-back">
                   <CardArt kind="boom" />
                 </span>

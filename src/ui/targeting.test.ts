@@ -112,7 +112,7 @@ describe('targetingInfo', () => {
     expect(targetingInfo(next)).toBeNull()
   })
 
-  it('drops the targeting once the nope window resolves', () => {
+  it('keeps a pair visible through the hidden pick', () => {
     const s = setup(2, 46)
     emptyHand(s, 0)
     const ids = [
@@ -128,6 +128,19 @@ describe('targetingInfo', () => {
 
     const resolved = passAll(next)
     expect(resolved.pending).toBeNull()
-    expect(targetingInfo(resolved)).toBeNull()
+    expect(resolved.phase).toBe('steal')
+    expect(targetingInfo(resolved)).toEqual({
+      actor: 0,
+      target: 1,
+      action: 'pair',
+    })
+
+    const chosen = resolved.players[1].hand[0]
+    const done = applyAction(resolved, {
+      type: 'steal',
+      player: 0,
+      cardId: chosen.id,
+    })
+    expect(targetingInfo(done)).toBeNull()
   })
 })

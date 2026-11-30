@@ -55,6 +55,7 @@ export function createGame(
     pending: null,
     exploding: null,
     giveTo: null,
+    stealFrom: null,
     peek: null,
     winner: null,
     rng: seed,
@@ -229,10 +230,12 @@ function resolvePending(s: GameState): void {
   }
   if (combo === 'pair') {
     if (target && target.hand.length > 0) {
-      const i = Math.floor(nextRandom(s) * target.hand.length)
-      actor.hand.push(target.hand.splice(i, 1)[0])
+      s.phase = 'steal'
+      s.stealFrom = target.id
+      s.awaiting = [actor.id]
+    } else {
+      continueTurn(s)
     }
-    continueTurn(s)
     return
   }
   if (combo === 'triple') {
@@ -327,6 +330,18 @@ function give(s: GameState, p: Player, cardId: number): void {
   continueTurn(s)
 }
 
+function steal(s: GameState, p: Player, cardId: number): void {
+  if (s.phase !== 'steal' || !s.awaiting.includes(p.id)) {
+    throw new Error(`player ${p.id} cannot steal now`)
+  }
+  const victim = player(s, s.stealFrom!)
+  const i = victim.hand.findIndex((c) => c.id === cardId)
+  if (i < 0) throw new Error('card not in the victim hand')
+  p.hand.push(victim.hand.splice(i, 1)[0])
+  s.stealFrom = null
+  continueTurn(s)
+}
+
 function nope(s: GameState, p: Player, cardId: number): void {
   if (s.phase !== 'nope') throw new Error('not in a nope window')
   const i = p.hand.findIndex((c) => c.id === cardId && c.kind === 'nope')
@@ -377,6 +392,9 @@ export function applyAction(prev: GameState, action: Action): GameState {
       break
     case 'give':
       give(s, p, action.cardId)
+      break
+    case 'steal':
+      steal(s, p, action.cardId)
       break
   }
   return s

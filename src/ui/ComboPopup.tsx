@@ -3,6 +3,7 @@ import { cardName } from '../engine/cards'
 import { BREEDS } from '../engine/game'
 import type { CardKind, GameState } from '../engine/types'
 import { HUMAN } from '../store/game-store'
+import { CardArt } from './CardArt'
 import { CardFace } from './CardFace'
 import { CorgiAvatar } from './CorgiAvatar'
 import { comboOptions } from './interaction'
@@ -15,6 +16,7 @@ interface Props {
   onTarget: (playerId: number) => void
   onName: (breed: CardKind) => void
   onDiscard: (cardId: number) => void
+  onSteal: (cardId: number) => void
   onCancel: () => void
 }
 
@@ -38,28 +40,38 @@ export function ComboPopup({
   onTarget,
   onName,
   onDiscard,
+  onSteal,
   onCancel,
 }: Props) {
   const layer = useRef<HTMLDivElement>(null)
+  const victim =
+    state.stealFrom === null
+      ? null
+      : state.players.find((p) => p.id === state.stealFrom) ?? null
+  const stealing =
+    state.phase === 'steal' &&
+    state.awaiting.includes(HUMAN) &&
+    victim !== null
   const open =
+    stealing ||
     ui.mode === 'breed' ||
     ui.mode === 'combo' ||
     ui.mode === 'name' ||
     ui.mode === 'favor'
 
   useEffect(() => {
-    if (!open) return
+    if (!open || stealing) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCancel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onCancel])
+  }, [open, stealing, onCancel])
 
   useEffect(() => {
     if (!open) return
     layer.current?.querySelector<HTMLButtonElement>('button')?.focus()
-  }, [open, ui])
+  }, [open, ui, stealing])
 
   if (!open) return null
 
@@ -73,7 +85,30 @@ export function ComboPopup({
   let title = ''
   let body = null
 
-  if (ui.mode === 'breed') {
+  if (stealing) {
+    label = 'Steal a card'
+    title = `Steal from ${victim.name}`
+    body = (
+      <>
+        <p className="popup-lede">Pick a hidden card.</p>
+        <div className="popup-steal">
+          {victim.hand.map((card, i) => (
+            <button
+              key={card.id}
+              aria-label={`Steal hidden card ${i + 1} of ${
+                victim.hand.length
+              } from ${victim.name}`}
+              onClick={() => onSteal(card.id)}
+            >
+              <span className="card-back" aria-hidden="true">
+                <CardArt kind="boom" />
+              </span>
+            </button>
+          ))}
+        </div>
+      </>
+    )
+  } else if (ui.mode === 'breed') {
     const options = comboOptions(me.hand, ui.breed)
     if (options.length < 2) return null
     label = 'Breed combo'
@@ -176,14 +211,16 @@ export function ComboPopup({
       <section className="combo-popup" role="dialog" aria-label={label}>
         <header>
           <h2>{title}</h2>
-          <button
-            type="button"
-            className="popup-close"
-            aria-label="Close combo"
-            onClick={onCancel}
-          >
-            ×
-          </button>
+          {!stealing && (
+            <button
+              type="button"
+              className="popup-close"
+              aria-label="Close combo"
+              onClick={onCancel}
+            >
+              ×
+            </button>
+          )}
         </header>
         {ui.mode === 'breed' && (
           <p className="popup-lede">Pick the combo to play.</p>

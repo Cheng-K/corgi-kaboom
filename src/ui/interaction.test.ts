@@ -294,6 +294,30 @@ describe('interaction reducer', () => {
     })
   })
 
+  it('steals the hidden card clicked after a pair', () => {
+    const s = playTurn()
+    s.phase = 'steal'
+    s.stealFrom = 1
+    s.awaiting = [0]
+    const card = s.players[1].hand[0]
+    const r = click(s, IDLE, { kind: 'stealCard', cardId: card.id })
+    expect(r.action).toEqual({
+      type: 'steal',
+      player: 0,
+      cardId: card.id,
+    })
+  })
+
+  it('ignores hidden cards when no pair pick is pending', () => {
+    const s = playTurn()
+    const r = click(s, IDLE, {
+      kind: 'stealCard',
+      cardId: s.players[1].hand[0].id,
+    })
+    expect(r.action).toBeUndefined()
+    expect(r.ui).toEqual(IDLE)
+  })
+
   it('ignores cards that cannot be played during the play phase', () => {
     const s = playTurn()
     const defuse = inHand(s, 0, 'defuse')
@@ -329,6 +353,14 @@ describe('hints', () => {
     const lone = take(s, 0, 'pembroke')
     const r = click(s, IDLE, { kind: 'card', cardId: lone.id })
     expect(r.notice).toMatch(/all five/i)
+  })
+
+  it('asks for a hidden card during a pair pick', () => {
+    const s = playTurn()
+    s.phase = 'steal'
+    s.stealFrom = 1
+    s.awaiting = [0]
+    expect(hint(s, IDLE)).toMatch(/hidden card/i)
   })
 
   it('asks you to Bork! without a table hint', () => {

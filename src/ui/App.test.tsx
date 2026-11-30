@@ -315,6 +315,44 @@ describe('Corgi Kaboom flat table', () => {
     expect(useGameStore.getState().state!.pending!.action.target).toBe(1)
   })
 
+  it('lets you pick a hidden card when your pair resolves', () => {
+    vi.useFakeTimers()
+    const s = setup(2, 61)
+    emptyHand(s, 0)
+    strip(s, 1, 'nope')
+    take(s, 0, 'pembroke')
+    take(s, 0, 'pembroke')
+    show(s)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pembroke/ }))
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Choose a target' }),
+      ).getByRole('button', { name: /Target P1/ }),
+    )
+
+    act(() => vi.advanceTimersByTime(500))
+    act(() => vi.advanceTimersByTime(700))
+
+    const dialog = screen.getByRole('dialog', { name: 'Steal a card' })
+    expect(within(dialog).queryByText('Pembroke')).toBeNull()
+    expect(screen.queryByTestId('countdown-seconds')).toBeNull()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Close combo' }),
+    ).toBeNull()
+
+    const victim = useGameStore.getState().state!.players[1].hand
+    const chosen = victim[1]
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /hidden card 2/ }),
+    )
+
+    const next = useGameStore.getState().state!
+    expect(next.players[0].hand).toContainEqual(chosen)
+    expect(next.players[1].hand).not.toContainEqual(chosen)
+    expect(screen.queryByRole('dialog', { name: 'Steal a card' })).toBeNull()
+  })
+
   it('offers every legal combo in the breed popup', () => {
     const s = setup(2, 22)
     emptyHand(s, 0)

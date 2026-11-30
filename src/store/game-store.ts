@@ -20,12 +20,14 @@ export interface DrawEvent {
 
 export interface PlayEvent {
   id: number
-  /** Who played the card (for a Give, who handed it over). */
+  /** Who the cards move from (the victim, for a steal). */
   player: number
-  /** Receiver of a Give; null when the cards go to the discard pile. */
+  /** Receiver of a Give or a steal; null for the discard pile. */
   to: number | null
   cards: Card[]
   faceDown: boolean
+  /** Flip from back to face at the source before flying. */
+  flip?: boolean
   /** Table state before the play, shown while the packet flies. */
   before?: GameState
 }
@@ -61,8 +63,10 @@ function drawEvent(s: GameState, action: Action): DrawEvent | null {
 
 function playEvent(s: GameState, action: Action): PlayEvent | null {
   const hand = (id: number) => s.players.find((p) => p.id === id)!.hand
-  const cards =
-    action.type === 'play'
+  const stealing = action.type === 'steal' && s.stealFrom !== null
+  const cards = stealing
+    ? hand(s.stealFrom!).filter((c) => c.id === action.cardId)
+    : action.type === 'play'
       ? action.cardIds.map((id) => hand(action.player).find((c) => c.id === id)!)
       : action.type === 'nope' ||
           action.type === 'defuse' ||
@@ -73,10 +77,11 @@ function playEvent(s: GameState, action: Action): PlayEvent | null {
   const giving = action.type === 'give'
   return {
     id: ++playSeq,
-    player: action.player,
-    to: giving ? s.giveTo : null,
+    player: stealing ? s.stealFrom! : action.player,
+    to: stealing ? action.player : giving ? s.giveTo : null,
     cards,
     faceDown: giving,
+    flip: stealing,
     before: s,
   }
 }
@@ -124,6 +129,8 @@ function describe(
       return `${who(s, action.player)} played Bork!`
     case 'give':
       return `${who(s, action.player)} gave a card to ${who(s, s.giveTo!)}`
+    case 'steal':
+      return `${who(s, action.player)} stole a card from ${who(s, s.stealFrom!)}`
     case 'passNope':
       return null
   }

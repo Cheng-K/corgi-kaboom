@@ -11,10 +11,16 @@ export interface Targeting {
 
 /**
  * Who is using a corgi-targeting card on whom: pairs, triples and Puppy
- * Eyes. Reads the nope window, then keeps Puppy Eyes alive through the give
- * prompt that follows.
+ * Eyes. Reads the nope window, then keeps a pair alive through the hidden
+ * steal pick and Puppy Eyes through the give prompt that follows.
  */
 export function targetingInfo(s: GameState): Targeting | null {
+  if (s.phase === 'steal') {
+    const target = s.stealFrom
+    const actor = s.awaiting[0]
+    if (target === null || actor === undefined) return null
+    return { actor, target, action: 'pair' }
+  }
   if (s.phase === 'give') {
     const target = s.awaiting[0]
     if (s.giveTo === null || target === undefined) return null

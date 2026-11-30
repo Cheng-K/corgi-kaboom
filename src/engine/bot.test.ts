@@ -103,6 +103,31 @@ describe('chooseBotAction', () => {
     }
   })
 
+  it('picks a hidden card when its pair resolves', () => {
+    let s = setup()
+    s.turn = { player: 1, left: 1 }
+    s.phase = 'play'
+    s.awaiting = [1]
+    emptyHand(s, 1)
+    const ids = [take(s, 1, 'pembroke').id, take(s, 1, 'pembroke').id]
+    const victimBefore = handOf(s, 0).length
+    s = applyAction(s, {
+      type: 'play',
+      player: 1,
+      cardIds: ids,
+      target: 0,
+    })
+    s = passAll(s)
+    expect(s.phase).toBe('steal')
+    expect(s.awaiting).toEqual([1])
+
+    const a = chooseBotAction(s, 1)
+    expect(a.type).toBe('steal')
+    const next = applyAction(s, a)
+    expect(handOf(next, 0)).toHaveLength(victimBefore - 1)
+    expect(next.phase).toBe('play')
+  })
+
   it('returns a legal action in the play phase', () => {
     const s = setup()
     const a = chooseBotAction(s, 0)

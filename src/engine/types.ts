@@ -25,7 +25,7 @@ export interface Player {
   alive: boolean
 }
 
-export type Phase = 'play' | 'nope' | 'defuse' | 'give' | 'over'
+export type Phase = 'play' | 'nope' | 'defuse' | 'give' | 'steal' | 'over'
 
 export interface PlayAction {
   type: 'play'
@@ -43,6 +43,7 @@ export type Action =
   | { type: 'passNope'; player: number }
   | { type: 'defuse'; player: number; cardId: number; deckIndex: number }
   | { type: 'give'; player: number; cardId: number }
+  | { type: 'steal'; player: number; cardId: number }
 
 export interface Pending {
   action: PlayAction
@@ -64,6 +65,8 @@ export interface GameState {
   exploding: Card | null
   /** Favor recipient while phase is 'give'. */
   giveTo: number | null
+  /** Pair victim while phase is 'steal'. */
+  stealFrom: number | null
   peek: { player: number; cards: Card[] } | null
   winner: number | null
   rng: number

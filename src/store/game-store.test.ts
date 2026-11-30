@@ -261,6 +261,27 @@ describe('play queue', () => {
     })
   })
 
+  it('queues a stolen card face-up from the victim to the thief', () => {
+    const s = setup(2, 97)
+    const stolen = s.players[1].hand[0]
+    s.phase = 'steal'
+    s.stealFrom = 1
+    s.awaiting = [HUMAN]
+    useGameStore.setState({ state: s, log: [], draws: [], plays: [] })
+
+    useGameStore
+      .getState()
+      .act({ type: 'steal', player: HUMAN, cardId: stolen.id })
+
+    expect(useGameStore.getState().plays[0]).toMatchObject({
+      player: 1,
+      to: HUMAN,
+      faceDown: false,
+      flip: true,
+      cards: [{ id: stolen.id, kind: stolen.kind }],
+    })
+  })
+
   it('blocks actions and bots while a play is queued', () => {
     const s = setup(2, 94)
     strip(s, 0, 'skip')

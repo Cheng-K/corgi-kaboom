@@ -32,6 +32,12 @@ export function chooseBotAction(s: GameState, playerId: number): Action {
       const kind = GIVE_ORDER.find((k) => hand.some((c) => c.kind === k))!
       return { type: 'give', player: playerId, cardId: find(hand, kind)!.id }
     }
+    case 'steal': {
+      const victim = s.players.find((p) => p.id === s.stealFrom)!
+      const card =
+        victim.hand[(s.rng >>> 0) % victim.hand.length]
+      return { type: 'steal', player: playerId, cardId: card.id }
+    }
     case 'nope': {
       const pending = s.pending!.action
       const kind = s.discard.find((c) => c.id === pending.cardIds[0])!.kind

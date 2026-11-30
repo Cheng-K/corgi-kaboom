@@ -592,15 +592,18 @@ export default function GameScreen() {
           </div>
         </section>
 
-        <ComboPopup
-          state={state}
-          ui={ui}
-          onCombo={(combo) => handle({ kind: 'combo', combo })}
-          onTarget={(playerId) => handle({ kind: 'player', playerId })}
-          onName={(breed) => handle({ kind: 'breed', breed })}
-          onDiscard={(cardId) => handle({ kind: 'discard', cardId })}
-          onCancel={() => handle({ kind: 'felt' })}
-        />
+        {!busy && (
+          <ComboPopup
+            state={state}
+            ui={ui}
+            onCombo={(combo) => handle({ kind: 'combo', combo })}
+            onTarget={(playerId) => handle({ kind: 'player', playerId })}
+            onName={(breed) => handle({ kind: 'breed', breed })}
+            onDiscard={(cardId) => handle({ kind: 'discard', cardId })}
+            onSteal={(cardId) => handle({ kind: 'stealCard', cardId })}
+            onCancel={() => handle({ kind: 'felt' })}
+          />
+        )}
 
         {tip && <CardTooltip kind={tip.kind} anchor={tip.rect} />}
       </div>

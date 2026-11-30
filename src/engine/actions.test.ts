@@ -145,7 +145,7 @@ describe('future, shuffle, favor', () => {
 })
 
 describe('combos', () => {
-  it('pair steals a card from the target', () => {
+  it('pair opens a hidden pick from the target', () => {
     let s = setup()
     strip(s, 0, 'pembroke')
     collect(s, 0, 'pembroke', 2)
@@ -154,9 +154,38 @@ describe('combos', () => {
     const before1 = handOf(s, 1).length
     s = play(s, 0, pair.map((c) => c.id), { target: 1 })
     s = passAll(s)
-    expect(handOf(s, 0)).toHaveLength(before0 - 2 + 1)
-    expect(handOf(s, 1)).toHaveLength(before1 - 1)
+    expect(s.phase).toBe('steal')
+    expect(s.stealFrom).toBe(1)
+    expect(s.awaiting).toEqual([0])
+    expect(handOf(s, 0)).toHaveLength(before0 - 2)
+    expect(handOf(s, 1)).toHaveLength(before1)
+  })
+
+  it('steal takes the card the human picked', () => {
+    let s = setup()
+    strip(s, 0, 'pembroke')
+    collect(s, 0, 'pembroke', 2)
+    const pair = handOf(s, 0).filter((c) => c.kind === 'pembroke')
+    s = play(s, 0, pair.map((c) => c.id), { target: 1 })
+    s = passAll(s)
+    const chosen = handOf(s, 1)[2]
+    s = applyAction(s, { type: 'steal', player: 0, cardId: chosen.id })
+    expect(handOf(s, 0)).toContainEqual(chosen)
+    expect(handOf(s, 1)).not.toContainEqual(chosen)
+    expect(s.phase).toBe('play')
+    expect(s.stealFrom).toBeNull()
     expect(s.turn.player).toBe(0)
+  })
+
+  it('rejects a steal when no pair is pending', () => {
+    const s = setup()
+    expect(() =>
+      applyAction(s, {
+        type: 'steal',
+        player: 0,
+        cardId: handOf(s, 1)[0].id,
+      }),
+    ).toThrow()
   })
 
   it('triple takes the named card when the target has it', () => {

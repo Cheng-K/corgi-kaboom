@@ -19,6 +19,7 @@ export type ClickTarget =
   | { kind: 'discard'; cardId?: number }
   | { kind: 'combo'; combo: ComboChoice }
   | { kind: 'breed'; breed: CardKind }
+  | { kind: 'stealCard'; cardId: number }
   | { kind: 'felt' }
 
 export interface ClickResult {
@@ -177,6 +178,22 @@ export function click(
     return noop(ui)
   }
 
+  if (s.phase === 'steal') {
+    if (!s.awaiting.includes(humanId)) return noop(ui)
+    const victim = s.players.find((p) => p.id === s.stealFrom)
+    if (
+      target.kind === 'stealCard' &&
+      victim?.hand.some((c) => c.id === target.cardId)
+    ) {
+      return act({
+        type: 'steal',
+        player: humanId,
+        cardId: target.cardId,
+      })
+    }
+    return noop(ui)
+  }
+
   if (s.turn.player !== humanId) return noop(ui)
 
   switch (target.kind) {
@@ -256,6 +273,8 @@ export function click(
         : noop(ui)
     case 'felt':
       return noop(IDLE)
+    case 'stealCard':
+      return noop(ui)
     case 'deckSlot':
       return noop(ui)
   }
@@ -276,6 +295,9 @@ export function hint(s: GameState, ui: Interaction, humanId = 0): string {
   }
   if (s.phase === 'give' && s.awaiting.includes(humanId)) {
     return 'Click a card to give it away.'
+  }
+  if (s.phase === 'steal' && s.awaiting.includes(humanId)) {
+    return 'Click a hidden card to steal it.'
   }
   if (s.phase !== 'play' || s.turn.player !== humanId) return ''
 
