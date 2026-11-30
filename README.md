@@ -30,7 +30,7 @@ across engine, store, interaction, and UI). Next: M5 polish + PWA verification.
 | Shake | Shuffle | Shuffle the draw pile |
 | Sniff | See the Future | Peek at the top three cards of the deck |
 | Puppy Eyes | Favor | Force another player to give you a card of their choice |
-| 5 corgi breeds | Cat cards | Combos: pair = steal a random card, triple = demand a named card, five different = take any card from the discard pile |
+| 5 corgi breeds | Cat cards | Combos: pair = steal a hidden card, triple = demand a named card, five different = take any card from the discard pile |
 
 All names and art are original corgi theming — no copyrighted assets.
 (Game mechanics themselves are not copyrightable.)
@@ -111,11 +111,21 @@ Commands become available after M1:
 
 ```sh
 npm install
-npm run dev      # local dev server
+npm run dev      # http://localhost:5173/
 npm run build    # production build (typecheck + bundle)
 npm run test     # engine, store, interaction, and UI tests (Vitest)
-npm run preview  # serve the production build locally
+npm run preview  # serve the build at http://localhost:4173/corgi-kaboom/
 ```
+
+## Deployment
+
+Live at <https://cheng-k.github.io/corgi-kaboom/>. Pushing to `main` runs
+`.github/workflows/deploy.yml`: it installs, tests, builds, and publishes
+`dist/` to GitHub Pages. Deploys only run from `main`.
+
+One-time repo setup: **Settings → Pages → Source: GitHub Actions**. The Vite
+`base` is `/` for the dev server and `/corgi-kaboom/` for builds and preview;
+the PWA `start_url`/`scope` follow the same base.
 
 ## Assets
 
