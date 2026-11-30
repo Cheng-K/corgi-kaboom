@@ -3,12 +3,12 @@
 *Working title — renameable.*
 
 An Exploding Kittens–style card game starring corgis, playable in the browser.
-A 3D table scene with crisp, readable 2.5D cards. Installable as a PWA with
-full offline play. Single player vs AI bots today; online realtime multiplayer
-is on the roadmap.
+A flat top-down table with illustrated cards and an SVG corgi cast. Installable
+as a PWA with full offline play. Single player vs AI bots today; online
+realtime multiplayer is on the roadmap.
 
-**Status (2026-11-26):** plan and tech stack approved. Implementation not
-started — this README is the first artifact.
+**Status (2026-11-28):** M1 through M4 complete on the flat table (121 tests
+across engine, store, interaction, and UI). Next: M5 polish + PWA verification.
 
 ## The game
 
@@ -30,7 +30,7 @@ started — this README is the first artifact.
 | Shake | Shuffle | Shuffle the draw pile |
 | Sniff | See the Future | Peek at the top three cards of the deck |
 | Puppy Eyes | Favor | Force another player to give you a card of their choice |
-| 5 corgi breeds | Cat cards | Combos: pair = steal a random card, triple = demand a named card, five different = take any card from the discard pile |
+| 5 corgi breeds | Cat cards | Combos: pair = steal a hidden card, triple = demand a named card, five different = take any card from the discard pile |
 
 All names and art are original corgi theming — no copyrighted assets.
 (Game mechanics themselves are not copyrightable.)
@@ -40,11 +40,12 @@ All names and art are original corgi theming — no copyrighted assets.
 | Concern | Choice |
 | --- | --- |
 | Build / app | Vite + React + TypeScript |
-| 3D table scene | `@react-three/fiber` + `drei` (felt table, lighting, deck/discard piles, low-poly corgi avatars built from primitives) |
-| Cards | DOM elements with CSS 3D transforms (flip/deal/draw animations) layered over the canvas — "2.5D" so card text stays crisp and readable |
+| Table | Flat DOM board: opponent tiles, turn arrows, draw/discard zones, status pill |
+| Cards | Inline SVG icons + names in a fan hand; repeated actions stack with a ×N badge |
+| Avatars | Hand-authored inline SVG corgi portraits, three variants |
 | UI state | Zustand |
 | Game rules | Pure TypeScript engine with seeded RNG |
-| Tests | Vitest (engine rules) |
+| Tests | Vitest (engine, interaction, UI) |
 | PWA | `vite-plugin-pwa` (Workbox precache) — installable, fully offline |
 | Styling | Plain CSS, responsive layout; mouse + touch |
 
@@ -56,9 +57,8 @@ pure and transport-agnostic.**
 ```
 src/
   engine/   # pure TS: state types, seeded RNG, applyAction(state, action),
-            # rule validation, bot heuristics. No DOM/React/three imports.
-  scene/    # react-three-fiber table, seats, avatars, piles
-  ui/       # React screens (setup → game → results), HUD, DOM cards
+            # rule validation, bot heuristics. No DOM/React imports.
+  ui/       # React screens, flat table, SVG cards/avatars, interaction reducer
   store/    # Zustand store wrapping the engine
 ```
 
@@ -69,13 +69,41 @@ src/
 
 ## Roadmap
 
-- [ ] **M1 — Scaffold:** Vite + React + TS, PWA plugin, Vitest, folder structure
-- [ ] **M2 — Engine + tests:** full rules, seeded RNG, bots (explosions, defuses, nope chains, attack stacking, combos)
-- [ ] **M3 — Playable loop:** DOM cards vs bots first — prove the game before 3D
-- [ ] **M4 — 3D table:** R3F scene integrated with card animations
+- [x] **M1 — Scaffold:** Vite + React + TS, PWA plugin, Vitest, folder structure
+- [x] **M2 — Engine + tests:** full rules, seeded RNG, bots (explosions, defuses, nope chains, attack stacking, combos)
+- [x] **M3 — Playable loop:** DOM cards vs bots, guided actions, nope/defuse/give/peek prompts
+- [x] **M4 — Flat table:** top-down opponents with SVG portraits, draw/discard zones, status pill, fan hand with direct card interaction
 - [ ] **M5 — Polish + PWA:** responsive layout, offline/install verified, clean build
 - [ ] **Later — Online multiplayer:** Node + WebSocket server reusing the engine
 - [ ] **Later — Sound effects** (skipped in v1)
+
+## Controls
+
+The table is the interface; there is no action bar.
+
+- **Draw:** click the deck.
+- **Play:** click a card in your hand. Breed cards are selected instead; click
+  more to build a pair, triple or rainbow. Then click a corgi (or a discard
+  card, for a rainbow) to finish the play.
+- **Card guide:** hover or keyboard-focus a card to read its effect. On touch,
+  tap once to inspect and tap again to play.
+- **Target:** click a corgi when the hint asks for a target. A triple then
+  asks you to name a breed.
+- **Bork!:** click your Bork! card to cancel, or click the table to let it
+  happen. Both choices are limited: after 10 seconds you auto-pass.
+- **Treat:** click the Treat, then click the top, middle or bottom marker on
+  the deck to hide the Boom Corgi. If the 10-second countdown expires, a
+  Treat is played automatically and the Boom Corgi is hidden at a random
+  position.
+- **Puppy Eyes:** if you are forced to give a card and the countdown expires,
+  a random card is given automatically.
+- **Sniff:** the top three cards fan over the table; click to dismiss.
+- **Draw animation:** every draw plays at the table centre. Your card is
+  revealed to you; bot cards stay face-down unless a Boom Corgi is drawn.
+  Draws queue, and play waits until the reveal finishes. Hands and counts stay
+  frozen until the flip, so a hand filling early cannot spoil the card.
+- **Keyboard / screen reader:** the **Actions** button opens an equivalent
+  button panel without putting controls in the main gameplay path.
 
 ## Development
 
@@ -83,15 +111,33 @@ Commands become available after M1:
 
 ```sh
 npm install
-npm run dev      # local dev server
+npm run dev      # http://localhost:5173/
 npm run build    # production build (typecheck + bundle)
-npm run test     # engine tests (Vitest)
-npm run preview  # serve the production build locally
+npm run test     # engine, store, interaction, and UI tests (Vitest)
+npm run preview  # serve the build at http://localhost:4173/corgi-kaboom/
 ```
+
+## Deployment
+
+Live at <https://cheng-k.github.io/corgi-kaboom/>. Pushing to `main` runs
+`.github/workflows/deploy.yml`: it installs, tests, builds, and publishes
+`dist/` to GitHub Pages. Deploys only run from `main`.
+
+Pull requests into `main` run `.github/workflows/ci.yml` (lint, tests, build).
+To make that a merge gate, add a branch protection rule for `main` and
+require the `checks` status check.
+
+One-time repo setup:
+- **Settings → Pages → Source: GitHub Actions**
+- **Settings → Branches → Add branch protection rule for `main` → Require
+  status checks to pass → `checks`**
+
+The Vite `base` is `/` for the dev server and `/corgi-kaboom/` for builds and
+preview; the PWA `start_url`/`scope` follow the same base.
 
 ## Assets
 
-- Card art: hand-authored stylized SVG corgi icons (placeholders, crisp at any
-  size, tiny downloads) — designed to be swappable for richer art later.
-- 3D avatars: low-poly corgis assembled from Three.js primitives; no external
-  model files.
+- Card art: hand-authored inline SVG corgi icons (crisp at any size, no
+  downloads) — designed to be swappable for richer art later.
+- Avatars: hand-authored inline SVG corgi portraits with per-bot accessories;
+  no external image or model files.
