@@ -123,9 +123,17 @@ Live at <https://cheng-k.github.io/corgi-kaboom/>. Pushing to `main` runs
 `.github/workflows/deploy.yml`: it installs, tests, builds, and publishes
 `dist/` to GitHub Pages. Deploys only run from `main`.
 
-One-time repo setup: **Settings → Pages → Source: GitHub Actions**. The Vite
-`base` is `/` for the dev server and `/corgi-kaboom/` for builds and preview;
-the PWA `start_url`/`scope` follow the same base.
+Pull requests into `main` run `.github/workflows/ci.yml` (lint, tests, build).
+To make that a merge gate, add a branch protection rule for `main` and
+require the `checks` status check.
+
+One-time repo setup:
+- **Settings → Pages → Source: GitHub Actions**
+- **Settings → Branches → Add branch protection rule for `main` → Require
+  status checks to pass → `checks`**
+
+The Vite `base` is `/` for the dev server and `/corgi-kaboom/` for builds and
+preview; the PWA `start_url`/`scope` follow the same base.
 
 ## Assets
 
